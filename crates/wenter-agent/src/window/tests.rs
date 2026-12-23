@@ -233,7 +233,12 @@ fn minimum_sizes_stay_centered_and_still_cycle() {
     SMALLEST.set(MINIMUM);
     let window = TestWindow::new(WS_OVERLAPPEDWINDOW);
     let target = window.target();
-    let (size, mut history) = (presets(&[20, 90]), History::default());
+    let size = Size {
+        // Smaller than the minimum on every screen, unlike a percentage.
+        presets: vec![Preset::pixels(200, 200), Preset::percent(90, 90)],
+        ..Size::default()
+    };
+    let mut history = History::default();
     placement::center(target, &size, &mut history).unwrap();
     let small: Rect = target.outer_rect().unwrap();
     assert_eq!(small.extent().width, MINIMUM);
