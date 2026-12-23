@@ -14,11 +14,10 @@ InstallModes:
 UpgradeBehavior: install
 ElevationRequirement: elevatesSelf
 ProductCode: Wenter_is1
-ReleaseDate: 2026-01-01
+ReleaseDate: 2026-12-23
 Installers:
 - Architecture: x64
-  # Filled in after the release is published.
   InstallerUrl: https://github.com/powoftech/wenter/releases/download/v0.1.0/wenter-0.1.0-x64-setup.exe
-  InstallerSha256: 0000000000000000000000000000000000000000000000000000000000000000
+  InstallerSha256: AFA843CC7407F9BBA395D1F7C3C7B8F5D228D8500B563AB133B54A126B15A6EE
 ManifestType: installer
 ManifestVersion: 1.28.0
