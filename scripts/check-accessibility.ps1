@@ -59,7 +59,7 @@ try {
         "--- page $($page + 1)"
         Show-Tree $window 0
         if ($page -eq 0) {
-            $isStatus = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::LiveSettingProperty), ([Windows.Automation.AutomationLiveSetting]::Assertive)
+            $isStatus = New-Object Windows.Automation.PropertyCondition $type, ([Windows.Automation.ControlType]::StatusBar)
             if ($window.FindAll('Descendants', $isStatus).Count -ne 2) { throw 'Shared keys are not reported for both actions.' }
         }
         if ($page -eq 4) {

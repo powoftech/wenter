@@ -53,11 +53,7 @@ impl AppsPage {
     fn app(&self, text: &'static AppsText, rule: &AppRule, cx: &App) -> Group {
         let name = &rule.name;
         Group::new()
-            .row(SettingRow::new(
-                name.to_string(),
-                None,
-                self.remove_button(text, name),
-            ))
+            .row(SettingRow::new(name.to_string(), None, self.remove_button(text, name)).heading())
             .row(app_switch(
                 name,
                 text.new_windows,

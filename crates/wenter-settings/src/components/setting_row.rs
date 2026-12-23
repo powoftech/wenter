@@ -1,4 +1,4 @@
-use gpui_kit::component::{ActiveTheme, h_flex, label::Label, v_flex};
+use gpui_kit::component::{ActiveTheme, StyledExt, h_flex, label::Label, v_flex};
 use gpui_kit::{prelude::*, *};
 
 /// A setting: what it is on the left, its control on the right or below.
@@ -10,6 +10,7 @@ pub struct SettingRow {
     detail: Option<&'static str>,
     control: AnyElement,
     stacked: bool,
+    heading: bool,
 }
 
 impl SettingRow {
@@ -23,7 +24,14 @@ impl SettingRow {
             detail,
             control: control.into_any_element(),
             stacked: false,
+            heading: false,
         }
+    }
+
+    /// Stands out, for a row that names the ones below it.
+    pub fn heading(mut self) -> Self {
+        self.heading = true;
+        self
     }
 
     /// Puts a wide control below the text.
@@ -38,7 +46,7 @@ impl RenderOnce for SettingRow {
         let texts = v_flex()
             .min_w_0()
             .text_sm()
-            .child(Label::new(self.title.clone()))
+            .child(Label::new(self.title.clone()).when(self.heading, |this| this.font_semibold()))
             .when_some(self.detail, |this, detail| {
                 this.child(Label::new(detail).text_color(cx.theme().muted_foreground))
             });

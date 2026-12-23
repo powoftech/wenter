@@ -6,6 +6,10 @@ Centers and resizes the active window on Windows 11.
 
 - Tap **Right Shift** three times, or press **Ctrl+Alt+C**.
 - The window goes to 90% of the screen. Trigger again for 75%, then 60%, then back to 90%.
+- **Ctrl+Alt+Z** puts it back where it was before Wenter moved it.
+- **Ctrl+Alt+M** moves it to the next monitor, when there is one.
+- Wenter can center new windows as they open. Turn it on in settings, under **New windows**.
+- Choose for each app whether its new windows are centered and whether it reacts to key taps and shortcuts.
 - Settings open the first time you start Wenter. After that it starts in the notification area, unless you turn on **Always open settings at start**.
 - Click its icon for settings, or right-click it to pause or exit. Opening Wenter again also shows settings.
 - English and Vietnamese. It follows Windows unless you choose a language in settings.
@@ -33,23 +37,33 @@ what lets it move administrator windows.
 
 Uninstall it in Windows Settings, under Installed apps. That keeps your settings.
 
+## Good to know
+
+- **New windows** show up first and then move, so you may see a short jump. Maximized, full-screen and
+  snapped windows stay where they are, and so does a tab you pull out of a browser.
+- **Next monitor** hasn't been tested on a PC with several monitors yet.
+- **Shortcuts** belong to Wenter while they are on, also in apps set to ignore them. On some keyboards
+  Ctrl+Alt and a letter types a character. You can change or turn off each shortcut.
+
 Settings are in `%APPDATA%\wenter\config.toml`. Changes apply right away,
 whether you make them there or in the settings window. **Restore defaults** on the
 General page resets everything.
 
 ## Privacy
 
-Wenter collects nothing and makes no network requests. It listens to the keyboard for its two triggers
-only, and doesn't store or send what you type.
+Wenter collects nothing and makes no network requests. It listens to the keyboard for its triggers
+only, and to mouse buttons while the tap key is held. It doesn't store or send any of it. To apply
+your choices for apps, it looks up the file name of the app a window belongs to.
 
 ## Code
 
 | Crate | Role |
 |---|---|
-| `wenter-core` | Rules and texts: settings, placement maths, key taps, size cycle, both languages |
+| `wenter-core` | Rules and texts: settings, placement maths, key taps, undo and size steps, both languages |
 | `wenter` | `wenter.exe`. Picks which part to run |
 | `wenter-agent` | The part in the notification area. Plain Win32 |
 | `wenter-settings` | The settings window. GPUI Kit |
+| `wenter-windows` | What both parts ask Windows: windows, apps, monitors, and changes to the settings file |
 | `wenter-process` | How the two parts find, start and close each other |
 | `wenter-icons` | Draws `assets/*.ico` from `assets/icon/*.svg`. Run it after changing a drawing |
 
@@ -91,7 +105,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-`scripts\test-triggers.ps1` sends real key presses to a test window.
+`scripts\test-triggers.ps1` sends real key presses and clicks to a test window. It needs Wenter closed.
 `scripts\test-start.ps1` starts, reopens and exits Wenter in every way. It needs Wenter uninstalled.
 `scripts\check-accessibility.ps1` reads the settings window as Narrator would and fails on controls without a name and buttons it can't press.
 `scripts\measure-settings.ps1` reports the settings window's open time and memory.
@@ -100,12 +114,12 @@ cargo test --workspace
 ## Release
 
 1. Raise `version` in `Cargo.toml`, build once so `Cargo.lock` follows, and commit.
-2. Push a tag such as `v0.2.0`. GitHub builds and checks the installer, then drafts a release.
+2. Push a tag such as `v0.3.0`. GitHub builds and checks the installer, then drafts a release.
 3. Publish the draft.
 4. Send the update to winget:
 
 ```powershell
-wingetcreate update Wenter.Wenter --version 0.2.0 --urls https://github.com/powoftech/wenter/releases/download/v0.2.0/wenter-0.2.0-x64-setup.exe --submit
+wingetcreate update Wenter.Wenter --version 0.3.0 --urls https://github.com/powoftech/wenter/releases/download/v0.3.0/wenter-0.3.0-x64-setup.exe --submit
 ```
 
 `installer\winget` holds the manifest of the first release.
