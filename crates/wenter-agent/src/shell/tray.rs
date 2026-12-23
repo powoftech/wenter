@@ -10,7 +10,7 @@ use windows::{
     core::{Owned, PCWSTR, Result, w},
 };
 
-use super::taskbar_theme;
+use super::theme;
 use crate::event_window::WM_TRAY;
 
 const ICON_ID: u32 = 1;
@@ -122,7 +122,7 @@ impl Drop for Tray {
 impl Glyph {
     fn current(paused: bool) -> Self {
         // Numbers from app.rc.
-        let resource = match (taskbar_theme::is_light(), paused) {
+        let resource = match (theme::is_taskbar_light(), paused) {
             (false, false) => 2,
             (false, true) => 3,
             (true, false) => 4,

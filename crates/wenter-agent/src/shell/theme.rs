@@ -1,7 +1,8 @@
-//! Which icon color shows up on the taskbar.
+//! Light or dark, as Windows has it.
 
 use std::mem::size_of;
 
+use wenter_core::config::ModeChoice;
 use windows::Win32::{
     Graphics::Gdi::{COLOR_WINDOW, GetSysColor},
     UI::{
@@ -18,18 +19,29 @@ const MIDDLE: u32 = 128;
 
 /// The taskbar has its own light or dark setting, apart from the one for apps.
 /// Contrast themes ignore both and use their own colors.
-pub fn is_light() -> bool {
-    if is_contrast_theme() {
+pub fn is_taskbar_light() -> bool {
+    if is_contrast() {
         // SAFETY: no pointers involved.
         return brightness(unsafe { GetSysColor(COLOR_WINDOW) }) > MIDDLE;
     }
-    CURRENT_USER
-        .open(KEY)
-        .and_then(|key| key.get_u32("SystemUsesLightTheme"))
-        .is_ok_and(|light| light != 0)
+    uses_light("SystemUsesLightTheme").unwrap_or(false)
 }
 
-fn is_contrast_theme() -> bool {
+/// What the choice in settings comes down to.
+pub fn is_app_light(mode: ModeChoice) -> bool {
+    match mode {
+        ModeChoice::System => uses_light("AppsUseLightTheme").unwrap_or(true),
+        ModeChoice::Light => true,
+        ModeChoice::Dark => false,
+    }
+}
+
+fn uses_light(setting: &str) -> Option<bool> {
+    let key = CURRENT_USER.open(KEY).ok()?;
+    key.get_u32(setting).ok().map(|light| light != 0)
+}
+
+pub fn is_contrast() -> bool {
     let mut contrast = HIGHCONTRASTW {
         cbSize: size_of::<HIGHCONTRASTW>() as u32,
         ..Default::default()

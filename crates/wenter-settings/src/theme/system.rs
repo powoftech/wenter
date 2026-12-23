@@ -3,7 +3,7 @@
 use std::{mem::size_of, ptr};
 
 use gpui_kit::{Rgba, rgb};
-use windows_registry::CURRENT_USER;
+use wenter_windows::text_scale;
 use windows_sys::Win32::{
     Graphics::Gdi::{
         COLOR_BTNFACE, COLOR_BTNTEXT, COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_WINDOW,
@@ -18,10 +18,6 @@ use windows_sys::Win32::{
 };
 
 use super::accent::{self, Accent};
-
-const TEXT_SCALE_KEY: &str = r"Software\Microsoft\Accessibility";
-/// The range of the text size slider in Windows, in percent.
-const TEXT_SCALE: std::ops::RangeInclusive<u32> = 100..=225;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SystemLook {
@@ -70,14 +66,6 @@ fn system_color(index: SYS_COLOR_INDEX) -> Rgba {
     // SAFETY: no pointers involved. The result is 0x00BBGGRR.
     let [r, g, b, _] = unsafe { GetSysColor(index) }.to_le_bytes();
     rgb(u32::from_be_bytes([0, r, g, b]))
-}
-
-fn text_scale() -> f32 {
-    let percent = CURRENT_USER
-        .open(TEXT_SCALE_KEY)
-        .and_then(|key| key.get_u32("TextScaleFactor"))
-        .unwrap_or(*TEXT_SCALE.start());
-    percent.clamp(*TEXT_SCALE.start(), *TEXT_SCALE.end()) as f32 / 100.
 }
 
 fn animations() -> bool {

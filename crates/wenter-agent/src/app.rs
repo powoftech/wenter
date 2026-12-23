@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use wenter_core::{
-    config::{self, Action, AppRule, Config, NewWindowSize, Size, StoreError},
+    config::{self, Action, AppRule, Config, NewWindowSize, Preset, Size, StoreError},
     history::History,
     tap::{KeyEvent, TapDetector},
     text::Text,
@@ -25,7 +25,7 @@ use crate::{
     },
     shell::{
         menu::{self, Command},
-        startup_task,
+        size_label, startup_task,
         tray::{self, Tray},
     },
     window::{
@@ -160,7 +160,8 @@ impl App {
         let size = &self.config.size_for(rule);
         let history = &mut self.history;
         let result = match action {
-            Action::Center => placement::center(target, size, history).map(drop),
+            Action::Center => placement::center(target, size, history)
+                .map(|preset| self.show_size(target, preset)),
             Action::Undo => placement::undo(target, history),
             Action::NextMonitor => placement::move_to_next_monitor(target, size, history),
         };
@@ -171,6 +172,13 @@ impl App {
                 self.text.notice.administrator_window,
                 self.text.notice.administrator_window_detail,
             );
+        }
+    }
+
+    fn show_size(&self, target: Target, preset: Option<Preset>) {
+        if let Some(preset) = preset.filter(|_| self.config.size.show_label) {
+            // The window has the right size either way.
+            let _ = size_label::show(&preset.to_string(), target, self.config.appearance.mode);
         }
     }
 

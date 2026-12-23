@@ -8,7 +8,7 @@ use std::{
 };
 
 use wenter_core::{
-    config::{AppRule, AppSize, Config, Preset, Size},
+    config::{AppRule, AppSize, Config, ModeChoice, Preset, Size},
     geometry::{Extent, Rect},
     history::History,
 };
@@ -16,7 +16,7 @@ use wenter_windows::Target;
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM},
-        System::LibraryLoader::GetModuleHandleW,
+        System::{LibraryLoader::GetModuleHandleW, Threading::GetCurrentThreadId},
         UI::{
             HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext},
             WindowsAndMessaging::*,
@@ -24,6 +24,8 @@ use windows::{
     },
     core::w,
 };
+
+use crate::{event_window::pump_messages, shell::size_label};
 
 use super::{
     new_windows::{CHECK_MS, NewWindows},
@@ -414,4 +416,41 @@ fn a_window_that_is_still_moving_is_waited_for() {
         assert!(new_windows.check(false).is_empty(), "step {step}");
     }
     assert_eq!(settle(&mut new_windows, false), [window.target()]);
+}
+
+/// The size labels of this thread.
+fn labels() -> Vec<Target> {
+    let class = w!("wenter-size-label");
+    let mut found = Vec::new();
+    let mut last = None;
+    // SAFETY: static string. Handles only get compared.
+    while let Ok(label) = unsafe { FindWindowExW(None, last, class, None) } {
+        last = Some(label);
+        if unsafe { GetWindowThreadProcessId(label, None) == GetCurrentThreadId() } {
+            found.extend(Target::root_of(label));
+        }
+    }
+    found
+}
+
+#[test]
+fn the_size_label_shows_once_without_focus_and_goes_away() {
+    let window = TestWindow::new(WS_OVERLAPPEDWINDOW);
+    let target = window.target();
+    // SAFETY: no pointers involved.
+    let focus = || unsafe { GetForegroundWindow() };
+    size_label::show("75%", target, ModeChoice::Dark).unwrap();
+    size_label::show("1280 × 720", target, ModeChoice::Light).unwrap();
+    pump_messages();
+    let [label] = labels()[..] else {
+        panic!("there is not exactly one label");
+    };
+    assert!(label.is_visible());
+    assert_ne!(focus(), label.handle());
+    let place = label.outer_rect().unwrap();
+    let over = target.visible_rect().unwrap();
+    assert!(place.is_near(over.center(place.extent()), 1));
+    thread::sleep(Duration::from_millis(1100));
+    pump_messages();
+    assert!(labels().is_empty());
 }
