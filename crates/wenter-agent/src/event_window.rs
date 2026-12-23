@@ -5,7 +5,11 @@
 
 use std::{cell::RefCell, collections::VecDeque, sync::OnceLock};
 
-use wenter_core::names::{AGENT_WINDOW_CLASS, WINDOW_TITLE};
+use wenter_core::{
+    config::Action,
+    names::{AGENT_WINDOW_CLASS, WINDOW_TITLE},
+};
+use wenter_windows::Target;
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM},
@@ -19,21 +23,29 @@ use windows::{
     core::{HSTRING, PCWSTR, Result, w},
 };
 
-use crate::input::raw_keyboard::{self, RawKey};
+use crate::input::{
+    hotkeys,
+    raw_input::{self, RawInput},
+};
 
 pub const WM_TRAY: u32 = WM_APP + 1;
 const NIN_KEYSELECT: u32 = NIN_SELECT | NINF_KEY;
 const CONFIG_TIMER: usize = 1;
+const CHECK_TIMER: usize = 2;
 /// Editors often save in several steps. Wait for them to finish.
 const CONFIG_SETTLE_MS: u32 = 100;
 
 #[derive(Debug)]
 pub enum Event {
-    Key {
-        key: RawKey,
+    Input {
+        input: RawInput,
         at_ms: u64,
     },
-    Shortcut,
+    Shortcut(Action),
+    /// Another window came to the front.
+    Foreground(Target),
+    /// Time to look at new windows again.
+    CheckNewWindows,
     ConfigChanged,
     TrayActivated,
     TrayMenu {
@@ -42,6 +54,8 @@ pub enum Event {
     TaskbarCreated,
     /// The taskbar may have a new color or scale.
     AppearanceChanged,
+    /// A monitor may have come or gone.
+    DisplaysChanged,
     /// Another process asked Wenter to exit.
     ExitRequested,
 }
@@ -99,6 +113,22 @@ impl EventWindow {
         // SAFETY: the window is alive and belongs to this thread.
         unsafe { SetTimer(Some(self.0), CONFIG_TIMER, CONFIG_SETTLE_MS, None) };
     }
+
+    /// Raises [`Event::CheckNewWindows`] over and over until turned off.
+    pub fn repeat_checks(&self, every_ms: Option<u32>) {
+        // SAFETY: the window is alive and belongs to this thread.
+        unsafe {
+            match every_ms {
+                Some(every_ms) => {
+                    SetTimer(Some(self.0), CHECK_TIMER, every_ms, None);
+                }
+                // Turning it off when it was never on is reported as an error.
+                None => {
+                    let _ = KillTimer(Some(self.0), CHECK_TIMER);
+                }
+            }
+        }
+    }
 }
 
 impl Drop for EventWindow {
@@ -106,6 +136,11 @@ impl Drop for EventWindow {
         // SAFETY: created by this thread and destroyed once.
         let _ = unsafe { DestroyWindow(self.0) };
     }
+}
+
+/// For callbacks that Windows runs while messages are pumped.
+pub fn push(event: Event) {
+    EVENTS.with_borrow_mut(|events| events.push_back(event));
 }
 
 pub fn next_event() -> Option<Event> {
@@ -136,7 +171,7 @@ unsafe extern "system" fn window_procedure(
     lparam: LPARAM,
 ) -> LRESULT {
     if let Some(event) = translate(window, message, wparam, lparam) {
-        EVENTS.with_borrow_mut(|events| events.push_back(event));
+        push(event);
     }
     if message == WM_CLOSE {
         // The app destroys the window itself, after leaving an open menu.
@@ -151,18 +186,19 @@ unsafe extern "system" fn window_procedure(
 fn translate(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<Event> {
     match message {
         WM_INPUT => {
-            let key = raw_keyboard::read(HRAWINPUT(lparam.0 as _))?;
+            let input = raw_input::read(HRAWINPUT(lparam.0 as _))?;
             // SAFETY: no arguments.
             let at_ms = unsafe { GetTickCount64() };
-            Some(Event::Key { key, at_ms })
+            Some(Event::Input { input, at_ms })
         }
-        WM_HOTKEY => Some(Event::Shortcut),
+        WM_HOTKEY => hotkeys::action(wparam.0).map(Event::Shortcut),
         WM_CLOSE => Some(Event::ExitRequested),
         WM_TIMER if wparam.0 == CONFIG_TIMER => {
             // SAFETY: the timer belongs to this window.
             let _ = unsafe { KillTimer(Some(window), CONFIG_TIMER) };
             Some(Event::ConfigChanged)
         }
+        WM_TIMER if wparam.0 == CHECK_TIMER => Some(Event::CheckNewWindows),
         WM_TRAY => match low_word(lparam.0 as usize) {
             NIN_SELECT | NIN_KEYSELECT => Some(Event::TrayActivated),
             WM_CONTEXTMENU => Some(Event::TrayMenu {
@@ -174,9 +210,8 @@ fn translate(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Opti
             _ => None,
         },
         // What changed is not read from the message, since any program may send it.
-        WM_SETTINGCHANGE | WM_SYSCOLORCHANGE | WM_DISPLAYCHANGE | WM_DPICHANGED => {
-            Some(Event::AppearanceChanged)
-        }
+        WM_SETTINGCHANGE | WM_SYSCOLORCHANGE | WM_DPICHANGED => Some(Event::AppearanceChanged),
+        WM_DISPLAYCHANGE => Some(Event::DisplaysChanged),
         _ if message == taskbar_created_message() => Some(Event::TaskbarCreated),
         _ => None,
     }

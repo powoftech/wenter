@@ -1,5 +1,6 @@
+mod mover;
+pub mod new_windows;
 pub mod placement;
-pub mod target;
 
 #[cfg(test)]
 mod tests;

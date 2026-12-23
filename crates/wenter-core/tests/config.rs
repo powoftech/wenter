@@ -2,8 +2,8 @@ use std::{fs, path::PathBuf};
 
 use wenter_core::{
     config::{
-        self, AccentChoice, AccentPreset, Appearance, Config, ModeChoice, Preset, Rgb,
-        SidebarState, StoreError, TapKey,
+        self, AccentChoice, AccentPreset, Action, AppName, AppRule, Appearance, Config, ModeChoice,
+        NewWindowSize, NewWindows, Preset, Rgb, SidebarState, StoreError, TapKey,
     },
     shortcut::{Shortcut, ShortcutError},
     text::LanguageChoice,
@@ -190,4 +190,82 @@ fn files_from_before_an_option_existed_still_load() {
     let general = config::load(&file.0).unwrap().general;
     assert!(!general.open_settings_on_start);
     assert!(!general.start_at_login);
+}
+
+#[test]
+fn settings_from_0_1_0_load_as_they_are() {
+    let file = TempFile::with(
+        "0.1.0",
+        "version = 1\n[tap]\npresses = 2\n[shortcut]\nenabled = false\nkeys = \"Ctrl+F5\"\n\
+         [[size.presets]]\nwidth = 80\nheight = 70\n[appearance]\nmode = \"dark\"\n",
+    );
+    let loaded = config::load(&file.0).unwrap();
+    assert_eq!(loaded.tap.presses, 2);
+    assert_eq!(loaded.shortcut.keys.to_string(), "Ctrl+F5");
+    assert_eq!(loaded.size.presets, [Preset::new(80, 70)]);
+    let new = Config::default();
+    assert_eq!(loaded.undo, new.undo);
+    assert_eq!(loaded.next_monitor, new.next_monitor);
+    assert_eq!(loaded.new_windows, NewWindows::default());
+    assert!(!loaded.new_windows.enabled, "nothing moves unasked");
+    assert!(loaded.apps.is_empty());
+}
+
+#[test]
+fn each_shortcut_has_its_own_defaults() {
+    let file = TempFile::with(
+        "shortcuts",
+        "[undo]\nenabled = false\n[next_monitor]\nkeys = \"Win+F2\"\n",
+    );
+    let loaded = config::load(&file.0).unwrap();
+    assert_eq!(loaded.undo.keys.to_string(), "Ctrl+Alt+Z");
+    assert!(!loaded.undo.enabled && loaded.next_monitor.enabled);
+    assert_eq!(loaded.next_monitor.keys.to_string(), "Win+F2");
+}
+
+#[test]
+fn shared_keys_are_noticed_only_while_in_use() {
+    let mut config = Config::default();
+    for action in Action::ALL {
+        assert_eq!(config.shares_keys_with(action), None, "{action:?}");
+    }
+    config.trigger_mut(Action::Undo).keys = Shortcut::default();
+    assert_eq!(config.shares_keys_with(Action::Undo), Some(Action::Center));
+    assert_eq!(config.shares_keys_with(Action::Center), Some(Action::Undo));
+    config.shortcut.enabled = false;
+    assert_eq!(config.shares_keys_with(Action::Undo), None);
+}
+
+#[test]
+fn app_rules_load_save_and_match_like_windows() {
+    let file = TempFile::with(
+        "apps",
+        "[new_windows]\nenabled = true\nsize = \"first\"\n\
+         [[apps]]\nname = \" Chrome.exe \"\n\
+         [[apps]]\nname = \"CHROME.EXE\"\ntriggers = false\n\
+         [[apps]]\nname = \"C:\\\\game.exe\"\n\
+         [[apps]]\nname = \"\"\n\
+         [[apps]]\nname = \"game.exe\"\nnew_windows = true\ntriggers = false\n",
+    );
+    let loaded = config::load(&file.0).unwrap();
+    assert_eq!(loaded.new_windows.size, NewWindowSize::First);
+    let names: Vec<_> = loaded.apps.iter().map(|rule| rule.name.as_str()).collect();
+    assert_eq!(names, ["Chrome.exe", "game.exe"]);
+    let chrome = loaded.app(&AppName::new("chrome.EXE")).unwrap();
+    assert!(chrome.triggers && !chrome.new_windows);
+    let game = loaded.app(&AppName::new("game.exe")).unwrap();
+    assert!(!game.triggers && game.new_windows);
+    assert_eq!(loaded.app(&AppName::new("other.exe")), None);
+
+    config::save(&file.0, &loaded).unwrap();
+    assert_eq!(config::load(&file.0).unwrap(), loaded);
+}
+
+#[test]
+fn the_app_list_has_a_limit() {
+    let mut config = Config::default();
+    config.apps = (0..500)
+        .map(|n| AppRule::new(AppName::new(&format!("{n}.exe"))))
+        .collect();
+    assert_eq!(config.normalized().apps.len(), config::MAX_APPS);
 }

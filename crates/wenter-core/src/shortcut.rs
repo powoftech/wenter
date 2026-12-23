@@ -38,6 +38,19 @@ pub enum ShortcutError {
 }
 
 impl Shortcut {
+    /// For defaults. `letter` is upper case.
+    pub(crate) const fn ctrl_alt(letter: u8) -> Self {
+        Self {
+            modifiers: Modifiers {
+                ctrl: true,
+                alt: true,
+                shift: false,
+                win: false,
+            },
+            key: Key::Character(letter),
+        }
+    }
+
     pub fn new(modifiers: Modifiers, key: Key) -> Result<Self, ShortcutError> {
         if modifiers.ctrl || modifiers.alt || modifiers.win {
             Ok(Self { modifiers, key })
@@ -68,14 +81,7 @@ impl Key {
 
 impl Default for Shortcut {
     fn default() -> Self {
-        Self {
-            modifiers: Modifiers {
-                ctrl: true,
-                alt: true,
-                ..Modifiers::default()
-            },
-            key: Key::Character(b'C'),
-        }
+        Self::ctrl_alt(b'C')
     }
 }
 

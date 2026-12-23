@@ -1,5 +1,5 @@
-//! Keyboard input from every app, through Raw Input. Unlike a keyboard hook it
-//! can't slow typing down, and Windows never silently removes it.
+//! Key presses and mouse clicks from every app, through Raw Input. Unlike a
+//! hook it can't slow anything down, and Windows never silently removes it.
 
 use std::mem::size_of;
 
@@ -9,10 +9,13 @@ use windows::{
         Foundation::HWND,
         UI::Input::{
             GetRawInputData, HRAWINPUT, KeyboardAndMouse::*, RAWINPUT, RAWINPUTDEVICE,
-            RAWINPUTHEADER, RID_INPUT, RIDEV_INPUTSINK, RIDEV_REMOVE, RIM_TYPEKEYBOARD,
-            RegisterRawInputDevices,
+            RAWINPUTHEADER, RAWKEYBOARD, RID_DEVICE_INFO_TYPE, RID_INPUT, RIDEV_INPUTSINK,
+            RIDEV_REMOVE, RIM_TYPEKEYBOARD, RIM_TYPEMOUSE, RegisterRawInputDevices,
         },
-        UI::WindowsAndMessaging::{RI_KEY_BREAK, RI_KEY_E0},
+        UI::WindowsAndMessaging::{
+            RI_KEY_BREAK, RI_KEY_E0, RI_MOUSE_BUTTON_4_DOWN, RI_MOUSE_BUTTON_5_DOWN,
+            RI_MOUSE_LEFT_BUTTON_DOWN, RI_MOUSE_MIDDLE_BUTTON_DOWN, RI_MOUSE_RIGHT_BUTTON_DOWN,
+        },
     },
     core::Result,
 };
@@ -29,13 +32,27 @@ pub struct RawKey {
     down: bool,
 }
 
+/// Usage numbers from the USB standard.
+#[derive(Debug, Clone, Copy)]
+#[repr(u16)]
+pub enum Device {
+    /// Sends every movement too, so listen no longer than needed.
+    Mouse = 2,
+    Keyboard = 6,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RawInput {
+    Key(RawKey),
+    MouseButtonDown,
+}
+
 /// Starts or stops delivering `WM_INPUT` to the window.
-pub fn listen(window: HWND, on: bool) -> Result<()> {
+pub fn listen(window: HWND, device: Device, on: bool) -> Result<()> {
     const GENERIC_DESKTOP: u16 = 1;
-    const KEYBOARD: u16 = 6;
     let device = RAWINPUTDEVICE {
         usUsagePage: GENERIC_DESKTOP,
-        usUsage: KEYBOARD,
+        usUsage: device as u16,
         dwFlags: if on { RIDEV_INPUTSINK } else { RIDEV_REMOVE },
         hwndTarget: if on { window } else { HWND::default() },
     };
@@ -43,13 +60,13 @@ pub fn listen(window: HWND, on: bool) -> Result<()> {
     unsafe { RegisterRawInputDevices(&[device], size_of::<RAWINPUTDEVICE>() as u32) }
 }
 
-/// Reads a keyboard event during `WM_INPUT`.
-pub fn read(handle: HRAWINPUT) -> Option<RawKey> {
+/// Reads what happened during `WM_INPUT`, if it matters.
+pub fn read(handle: HRAWINPUT) -> Option<RawInput> {
     let mut input = RAWINPUT::default();
     let mut size = size_of::<RAWINPUT>() as u32;
-    // SAFETY: the buffer is `size` bytes, and the union is read as a keyboard
-    // only after the header says it is one.
-    let keyboard = unsafe {
+    // SAFETY: the buffer is `size` bytes, and each part of the union is only
+    // read after the header says it is there.
+    unsafe {
         let read = GetRawInputData(
             handle,
             RID_INPUT,
@@ -57,11 +74,27 @@ pub fn read(handle: HRAWINPUT) -> Option<RawKey> {
             &mut size,
             size_of::<RAWINPUTHEADER>() as u32,
         );
-        if read == u32::MAX || input.header.dwType != RIM_TYPEKEYBOARD.0 {
+        if read == u32::MAX {
             return None;
         }
-        input.data.keyboard
-    };
+        match RID_DEVICE_INFO_TYPE(input.header.dwType) {
+            RIM_TYPEKEYBOARD => read_key(input.data.keyboard),
+            RIM_TYPEMOUSE => read_mouse(input.data.mouse.Anonymous.Anonymous.usButtonFlags),
+            _ => None,
+        }
+    }
+}
+
+fn read_mouse(flags: u16) -> Option<RawInput> {
+    const ANY_BUTTON_DOWN: u32 = RI_MOUSE_LEFT_BUTTON_DOWN
+        | RI_MOUSE_RIGHT_BUTTON_DOWN
+        | RI_MOUSE_MIDDLE_BUTTON_DOWN
+        | RI_MOUSE_BUTTON_4_DOWN
+        | RI_MOUSE_BUTTON_5_DOWN;
+    (u32::from(flags) & ANY_BUTTON_DOWN != 0).then_some(RawInput::MouseButtonDown)
+}
+
+fn read_key(keyboard: RAWKEYBOARD) -> Option<RawInput> {
     let flags = u32::from(keyboard.Flags);
     let key = RawKey {
         virtual_key: keyboard.VKey,
@@ -69,7 +102,7 @@ pub fn read(handle: HRAWINPUT) -> Option<RawKey> {
         extended: flags & RI_KEY_E0 != 0,
         down: flags & RI_KEY_BREAK == 0,
     };
-    (!key.is_fake()).then_some(key)
+    (!key.is_fake()).then_some(RawInput::Key(key))
 }
 
 impl RawKey {
@@ -134,6 +167,21 @@ mod tests {
                 };
                 assert_eq!(raw.as_tap_event(target), Some(event), "{raw:?} {target:?}");
             }
+        }
+    }
+
+    #[test]
+    fn tells_clicks_from_movements_and_releases() {
+        const LEFT_UP: u16 = 2;
+        const WHEEL: u16 = 0x400;
+        for (flags, click) in [
+            (0, false),
+            (LEFT_UP, false),
+            (WHEEL, false),
+            (1, true),
+            (4, true),
+        ] {
+            assert_eq!(read_mouse(flags).is_some(), click, "{flags:#x}");
         }
     }
 

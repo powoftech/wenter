@@ -1,71 +1,105 @@
-//! Moves and resizes a window so that its visible edges are centered.
+//! What the shortcuts do to a window. Its visible edges are what gets
+//! centered, not the invisible borders around them.
 
 use wenter_core::{
     config::Size,
-    cycle::Cycle,
-    geometry::{Extent, Insets, Rect},
+    geometry::{Extent, Insets, Rect, next_monitor},
+    history::{History, Placement},
 };
-use windows::{
-    Win32::{
-        Foundation::{E_FAIL, HWND},
-        UI::WindowsAndMessaging::*,
-    },
-    core::Result,
-};
+use wenter_process::settings_window;
+use wenter_windows::{Monitor, Target};
+use windows::{Win32::Foundation::E_FAIL, core::Result};
 
-use super::target::Target;
+use super::mover;
 
 /// Centers the window, choosing its size from the presets when it can resize.
-pub fn center(target: Target, size: &Size, cycle: &mut Cycle) -> Result<()> {
-    if target.is_maximized() {
-        restore(target.handle());
-        cycle.reset();
-    }
-    let outer = target.outer_rect().ok_or(E_FAIL)?;
-    let visible = target.visible_rect().unwrap_or(outer);
+pub fn center(target: Target, size: &Size, history: &mut History) -> Result<()> {
+    let before = target.placement().ok_or(E_FAIL)?;
     let work = target.monitor().ok_or(E_FAIL)?.work;
-    let insets = Insets::between(outer, visible);
-
-    let resizable = target.is_resizable() || (size.force_non_resizable && !target.is_settings());
-    if !(size.resize && resizable) {
-        return place(target, work, visible.extent(), insets).map(drop);
-    }
-
-    let index = cycle.next(target.id(), outer, size.presets.len());
-    let Some(preset) = size.presets.get(index) else {
-        return Ok(());
-    };
-    let wanted = work.extent().scale(*preset);
-    let mut result = place(target, work, wanted, insets)?;
-    // Apps can enforce a minimum or rounded size. Center what we really got.
-    let actual = target.visible_rect().unwrap_or(result).extent();
-    if actual != wanted {
-        result = place(target, work, actual, insets)?;
-    }
-    cycle.record(target.id(), result, index);
+    let preset = can_resize(target, size)
+        .then(|| history.next_preset(target.id(), before, size.presets.len()));
+    let wanted = preset
+        .and_then(|index| size.presets.get(index))
+        .map(|preset| work.extent().scale(*preset));
+    let placed = put_in_center(target, before, work, wanted)?;
+    history.record(target.id(), before, placed, preset);
     Ok(())
 }
 
-/// Returns the outer rectangle the window ended up with.
-fn place(target: Target, work: Rect, visible: Extent, insets: Insets) -> Result<Rect> {
-    let outer = work.center(visible).expand(insets);
-    let Extent { width, height } = outer.extent();
-    // SAFETY: a stale handle is reported as an error.
-    unsafe {
-        SetWindowPos(
-            target.handle(),
-            None,
-            outer.left,
-            outer.top,
-            width,
-            height,
-            SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
-        )?;
+/// Puts the window back where it was before Wenter changed it.
+pub fn undo(target: Target, history: &mut History) -> Result<()> {
+    let Some(original) = history.original(target.id()) else {
+        return Ok(());
+    };
+    // That monitor may be gone.
+    if Monitor::showing(original.rect).is_some() {
+        mover::put_back(target, original)?;
     }
-    Ok(target.outer_rect().unwrap_or(outer))
+    history.forget(target.id());
+    Ok(())
 }
 
-fn restore(window: HWND) {
-    // SAFETY: a stale handle does nothing.
-    let _ = unsafe { ShowWindow(window, SW_RESTORE) };
+/// Centers the window on the next monitor, where it takes up the same share.
+pub fn move_to_next_monitor(target: Target, size: &Size, history: &mut History) -> Result<()> {
+    let from = target.monitor().ok_or(E_FAIL)?;
+    let monitors = Monitor::all();
+    let places: Vec<Rect> = monitors.iter().map(|monitor| monitor.full).collect();
+    let Some(to) = next_monitor(&places, from.full).map(|index| monitors[index]) else {
+        return Ok(());
+    };
+    let before = target.placement().ok_or(E_FAIL)?;
+    let preset = history.preset(target.id(), before);
+    let (from, to) = (from.work, to.work);
+    let carry = |extent: Extent| extent.carry(from.extent(), to.extent());
+
+    let placed = if before.maximized {
+        mover::unmaximize_to(target, to.center(carry(before.rect.extent())))?;
+        mover::maximize(target);
+        target.outer_rect().ok_or(E_FAIL)?
+    } else {
+        let visible = target.visible_rect().unwrap_or(before.rect).extent();
+        let wanted = can_resize(target, size).then(|| carry(visible));
+        // Arrive first. Apps may resize themselves for the new scale, and
+        // their borders change with it.
+        mover::move_to(target, to.center(before.rect.extent()))?;
+        put_in_center(target, before, to, wanted)?
+    };
+    history.record(target.id(), before, placed, preset);
+    Ok(())
+}
+
+/// Wenter's own settings are made for one size.
+fn can_resize(target: Target, size: &Size) -> bool {
+    let is_settings = || settings_window::find() == Some(target.handle());
+    size.resize && (target.is_resizable() || (size.force_non_resizable && !is_settings()))
+}
+
+/// Without a wanted size, the window keeps its own. Returns the outer
+/// rectangle it ended up with.
+fn put_in_center(
+    target: Target,
+    before: Placement,
+    work: Rect,
+    wanted: Option<Extent>,
+) -> Result<Rect> {
+    if before.maximized {
+        // Close to the final place, so that nobody sees it jump twice. Its
+        // borders can only be measured afterwards.
+        let extent = wanted.unwrap_or(before.rect.extent());
+        mover::unmaximize_to(target, work.center(extent))?;
+    }
+    let outer = target.outer_rect().ok_or(E_FAIL)?;
+    let visible = target.visible_rect().unwrap_or(outer);
+    let insets = Insets::between(outer, visible);
+    let place = |extent| mover::move_to(target, work.center(extent).expand(insets));
+
+    let wanted = wanted.unwrap_or(visible.extent());
+    let placed = place(wanted)?;
+    // Apps can enforce a minimum or rounded size. Center what we really got.
+    let actual = target.visible_rect().unwrap_or(placed).extent();
+    if actual == wanted {
+        Ok(placed)
+    } else {
+        place(actual)
+    }
 }

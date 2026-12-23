@@ -4,38 +4,42 @@
 use std::path::PathBuf;
 
 use wenter_core::{
-    config::{self, Config, StoreError},
-    cycle::Cycle,
-    tap::TapDetector,
+    config::{self, Action, Config, NewWindowSize, Size, StoreError},
+    history::History,
+    tap::{KeyEvent, TapDetector},
     text::Text,
 };
 use wenter_process::settings_window;
+use wenter_windows::{FolderWatch, Monitor, Target, Wake};
 use windows::{
     Win32::Foundation::{E_ACCESSDENIED, E_FAIL, POINT},
     core::Result,
 };
 
 use crate::{
-    config_watch::{ConfigWatch, Wake},
     event_window::{self, Event, EventWindow},
     input::{
-        hotkey::Hotkey,
-        raw_keyboard::{self, RawKey},
+        foreground::ForegroundWatch,
+        hotkeys::Hotkeys,
+        raw_input::{self, Device, RawInput},
     },
     shell::{
         menu::{self, Command},
         startup_task,
         tray::{self, Tray},
     },
-    window::{placement, target::Target},
+    window::{
+        new_windows::{self, NewWindows},
+        placement,
+    },
 };
 
 pub fn run() -> Result<()> {
     let path = config::default_path().ok_or(E_FAIL)?;
-    let watch = ConfigWatch::new(path.parent().ok_or(E_FAIL)?)?;
+    let watch = FolderWatch::new(path.parent().ok_or(E_FAIL)?)?;
     let mut app = App::new(path)?;
     while !app.exiting {
-        if let Wake::FolderChanged = watch.wait()? {
+        if let Wake::FolderChanged = watch.wait_with_messages()? {
             app.window.schedule_config_reload();
         }
         event_window::pump_messages();
@@ -51,13 +55,19 @@ struct App {
     config: Config,
     text: &'static Text,
     tap: TapDetector,
-    cycle: Cycle,
+    /// Whether mouse clicks are listened for.
+    hears_mouse: bool,
+    history: History,
+    /// More than one monitor is connected.
+    has_next_monitor: bool,
+    /// Set while new windows are centered.
+    new_windows: Option<(ForegroundWatch, NewWindows)>,
     paused: bool,
     exiting: bool,
     /// Settings open as soon as there is a taskbar.
     settings_wait: bool,
     // Dropped in order, so the window that the others use goes last.
-    hotkey: Hotkey,
+    hotkeys: Hotkeys,
     tray: Tray,
     window: EventWindow,
 }
@@ -77,11 +87,14 @@ impl App {
         }
         let mut app = Self {
             tap: TapDetector::new(&config.tap),
-            cycle: Cycle::default(),
+            hears_mouse: false,
+            history: History::default(),
+            has_next_monitor: Monitor::count() > 1,
+            new_windows: None,
             paused: false,
             exiting: false,
             settings_wait: config::opens_settings_at_start(&config_path, &config),
-            hotkey: Hotkey::new(window.handle()),
+            hotkeys: Hotkeys::new(window.handle()),
             config_path,
             config,
             text,
@@ -98,8 +111,10 @@ impl App {
 
     fn handle(&mut self, event: Event) {
         match event {
-            Event::Key { key, at_ms } => self.on_key(key, at_ms),
-            Event::Shortcut => self.center_foreground_window(),
+            Event::Input { input, at_ms } => self.on_input(input, at_ms),
+            Event::Shortcut(action) => self.act_on_foreground_window(action),
+            Event::Foreground(target) => self.on_foreground(target),
+            Event::CheckNewWindows => self.check_new_windows(),
             Event::ConfigChanged => self.reload_config(),
             Event::TrayActivated => self.open_settings(),
             Event::TrayMenu { at } => self.show_menu(at),
@@ -108,29 +123,108 @@ impl App {
                 self.open_waiting_settings();
             }
             Event::AppearanceChanged => self.tray.refresh(),
+            Event::DisplaysChanged => self.on_displays_changed(),
             Event::ExitRequested => self.exit(),
         }
     }
 
-    fn on_key(&mut self, key: RawKey, at_ms: u64) {
-        if let Some(event) = key.as_tap_event(self.config.tap.key)
-            && self.tap.on_key(event, at_ms)
-        {
-            self.center_foreground_window();
+    fn on_input(&mut self, input: RawInput, at_ms: u64) {
+        let event = match input {
+            RawInput::Key(key) => key.as_tap_event(self.config.tap.key),
+            RawInput::MouseButtonDown => Some(KeyEvent::OtherDown),
+        };
+        let complete = event.is_some_and(|event| self.tap.on_key(event, at_ms));
+        self.listen_to_mouse(self.tap.is_pressing());
+        if complete {
+            self.act_on_foreground_window(Action::Center);
         }
     }
 
-    fn center_foreground_window(&mut self) {
+    /// Clicks only matter while the key is held, as in Shift+click.
+    fn listen_to_mouse(&mut self, on: bool) {
+        if on != self.hears_mouse {
+            self.hears_mouse = on;
+            // Without it, taps still work.
+            let _ = raw_input::listen(self.window.handle(), Device::Mouse, on);
+        }
+    }
+
+    fn act_on_foreground_window(&mut self, action: Action) {
         let Some(target) = Target::foreground() else {
             return;
         };
-        if let Err(error) = placement::center(target, &self.config.size, &mut self.cycle)
+        if !self.reacts_to_triggers(target) || !target.responds() {
+            return;
+        }
+        let (size, history) = (&self.config.size, &mut self.history);
+        let result = match action {
+            Action::Center => placement::center(target, size, history),
+            Action::Undo => placement::undo(target, history),
+            Action::NextMonitor => placement::move_to_next_monitor(target, size, history),
+        };
+        if let Err(error) = result
             && error.code() == E_ACCESSDENIED
         {
             self.tray.show_message(
                 self.text.notice.administrator_window,
                 self.text.notice.administrator_window_detail,
             );
+        }
+    }
+
+    fn reacts_to_triggers(&self, target: Target) -> bool {
+        self.config.apps.is_empty()
+            || target
+                .app()
+                .and_then(|app| self.config.app(&app))
+                .is_none_or(|rule| rule.triggers)
+    }
+
+    fn on_foreground(&mut self, target: Target) {
+        if let Some((_, new_windows)) = &mut self.new_windows
+            && new_windows.on_foreground(target)
+        {
+            self.window.repeat_checks(Some(new_windows::CHECK_MS));
+        }
+    }
+
+    fn check_new_windows(&mut self) {
+        let settings = &self.config.new_windows;
+        let ready = match &mut self.new_windows {
+            Some((_, new_windows)) => new_windows.check(settings.dialogs),
+            None => Vec::new(),
+        };
+        for target in ready {
+            let excluded = target
+                .app()
+                .and_then(|app| self.config.app(&app))
+                .is_some_and(|rule| !rule.new_windows);
+            if excluded {
+                continue;
+            }
+            let keep = settings.size == NewWindowSize::Keep || target.is_dialog();
+            let size = Size {
+                resize: self.config.size.resize && !keep,
+                ..self.config.size.clone()
+            };
+            // Nobody asked for this window, so a failure is no news.
+            let _ = placement::center(target, &size, &mut self.history);
+        }
+        let is_waiting = self
+            .new_windows
+            .as_ref()
+            .is_some_and(|(_, new_windows)| new_windows.is_waiting());
+        if !is_waiting {
+            self.window.repeat_checks(None);
+        }
+    }
+
+    fn on_displays_changed(&mut self) {
+        self.tray.refresh();
+        let has_next_monitor = Monitor::count() > 1;
+        if has_next_monitor != self.has_next_monitor {
+            self.has_next_monitor = has_next_monitor;
+            self.apply_shortcuts();
         }
     }
 
@@ -155,32 +249,70 @@ impl App {
             self.sync_startup_task();
         }
         // Looks change often while someone tries out colors.
-        if (&new.tap, &new.shortcut, &new.size) != (&old.tap, &old.shortcut, &old.size) {
+        if new.size != old.size {
+            self.history.restart_presets();
+        }
+        if new.tap != old.tap {
             self.tap = TapDetector::new(&new.tap);
-            self.cycle.reset();
-            self.apply_triggers();
+            self.apply_taps();
+        }
+        if Action::ALL
+            .iter()
+            .any(|action| self.config.trigger(*action) != old.trigger(*action))
+        {
+            self.apply_shortcuts();
+        }
+        if self.config.new_windows.enabled != old.new_windows.enabled {
+            self.apply_new_windows();
         }
     }
 
-    /// Listens only for the triggers in use, so a paused agent does nothing.
+    /// Listens only for what is in use, so a paused agent does nothing.
     fn apply_triggers(&mut self) {
-        let listen_to_taps = self.config.tap.enabled && !self.paused;
+        self.apply_taps();
+        self.apply_shortcuts();
+        self.apply_new_windows();
+    }
+
+    fn apply_taps(&mut self) {
+        let on = self.config.tap.enabled && !self.paused;
+        self.listen_to_mouse(false);
         // Turning it off when it was never on is reported as an error.
-        if let Err(error) = raw_keyboard::listen(self.window.handle(), listen_to_taps)
-            && listen_to_taps
+        if let Err(error) = raw_input::listen(self.window.handle(), Device::Keyboard, on)
+            && on
         {
             self.tray
                 .show_message(self.text.notice.key_taps_failed, &error.message());
         }
+    }
 
-        let shortcut = &self.config.shortcut;
-        let wanted = (shortcut.enabled && !self.paused).then_some(shortcut.keys);
-        if self.hotkey.set(wanted).is_err() {
+    fn apply_shortcuts(&mut self) {
+        let (config, paused, has_next_monitor) = (&self.config, self.paused, self.has_next_monitor);
+        let taken = self.hotkeys.set(|action| {
+            let trigger = config.trigger(action);
+            // Other apps keep these keys when there is nowhere to go.
+            let useful = action != Action::NextMonitor || has_next_monitor;
+            // Of two actions with the same keys, the first one gets them.
+            let shared = config
+                .shares_keys_with(action)
+                .is_some_and(|other| (other as usize) < action as usize);
+            (trigger.enabled && useful && !shared && !paused).then_some(trigger.keys)
+        });
+        for keys in taken {
             self.tray.show_message(
-                &(self.text.notice.shortcut_taken)(shortcut.keys),
+                &(self.text.notice.shortcut_taken)(keys),
                 self.text.notice.shortcut_taken_detail,
             );
         }
+    }
+
+    fn apply_new_windows(&mut self) {
+        self.window.repeat_checks(None);
+        let on = self.config.new_windows.enabled && !self.paused;
+        self.new_windows = on
+            .then(ForegroundWatch::new)
+            .and_then(Result::ok)
+            .map(|watch| (watch, NewWindows::starting_now()));
     }
 
     fn show_menu(&mut self, at: POINT) {
