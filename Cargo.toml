@@ -17,6 +17,7 @@ wenter-process = { path = "crates/wenter-process" }
 wenter-settings = { path = "crates/wenter-settings" }
 wenter-windows = { path = "crates/wenter-windows" }
 async-channel = "2"
+image = { version = "0.25", default-features = false }
 serde = { version = "1", features = ["derive"] }
 toml = "1.2"
 thiserror = "2"

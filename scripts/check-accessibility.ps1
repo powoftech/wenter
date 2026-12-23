@@ -35,7 +35,7 @@ function Show-Tree($element, [int]$depth) {
 $folder = Join-Path $env:TEMP "wenter-a11y-$PID"
 [void](New-Item -ItemType Directory "$folder\wenter")
 # Two actions share their keys, which shows a message.
-"[general]`nlanguage = `"$Language`"`n[undo]`nkeys = `"Ctrl+Alt+C`"`n[[apps]]`nname = `"game.exe`"" | Set-Content "$folder\wenter\config.toml" -Encoding ascii
+"[general]`nlanguage = `"$Language`"`n[undo]`nkeys = `"Ctrl+Alt+C`"`n[[apps]]`nname = `"game.exe`"`nsize = `"own`"`npresets = [{ width = 1280, height = 720, unit = `"px`" }]" | Set-Content "$folder\wenter\config.toml" -Encoding ascii
 $realAppData = $env:APPDATA
 $env:APPDATA = $folder
 try { $process = Start-Process $Exe --settings -PassThru } finally { $env:APPDATA = $realAppData }
@@ -61,6 +61,20 @@ try {
         if ($page -eq 0) {
             $isStatus = New-Object Windows.Automation.PropertyCondition $type, ([Windows.Automation.ControlType]::StatusBar)
             if ($window.FindAll('Descendants', $isStatus).Count -ne 2) { throw 'Shared keys are not reported for both actions.' }
+        }
+        if ($page -eq 1) {
+            $isText = New-Object Windows.Automation.PropertyCondition $type, ([Windows.Automation.ControlType]::Text)
+            if ($window.FindAll('Descendants', $isText) | Where-Object { $_.Current.Name -match '^\d$' }) { throw 'The picture of the sizes is read out.' }
+        }
+        if ($page -eq 3) {
+            '--- settings of an app'
+            $isButton = New-Object Windows.Automation.PropertyCondition $type, ([Windows.Automation.ControlType]::Button)
+            $buttons = $window.FindAll('Descendants', $isButton)
+            $buttons[$buttons.Count - 1].GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+            Start-Sleep -Milliseconds 700
+            Show-Tree $window 0
+            $isEdit = New-Object Windows.Automation.PropertyCondition $type, ([Windows.Automation.ControlType]::Edit)
+            if ($window.FindAll('Descendants', $isEdit).Count -ne 2) { throw 'The size of the app did not open.' }
         }
         if ($page -eq 4) {
             '--- custom color'

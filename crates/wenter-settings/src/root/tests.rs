@@ -6,8 +6,8 @@ use gpui_kit::{
 };
 use wenter_core::{
     config::{
-        self, AccentChoice, AccentPreset, Action, AppName, AppRule, Config, Preset, SidebarState,
-        Unit,
+        self, AccentChoice, AccentPreset, Action, AppName, AppRule, AppSize, Config, Preset,
+        SidebarState, Unit,
     },
     text::LanguageChoice,
 };
@@ -464,13 +464,17 @@ async fn apps_can_be_changed_and_removed(cx: &mut TestAppContext) {
         window.render_frame(cx);
         window.click(page_item(PageId::Apps), cx);
         window.render_frame(cx);
+        for app in [1_usize, 2] {
+            window.within(("group", app)).click("toggle-app", cx);
+        }
+        window.render_frame(cx);
         window
             .within(("group", 1_usize))
-            .within(("item", 1_usize))
+            .within(("item", 2_usize))
             .click("switch", cx);
         window
             .within(("group", 2_usize))
-            .within(("item", 2_usize))
+            .within(("item", 3_usize))
             .click("switch", cx);
         let rules: Vec<_> = harness
             .saved()
@@ -535,4 +539,48 @@ async fn a_size_can_switch_to_pixels_and_back(cx: &mut TestAppContext) {
     step(&|window, cx| window.press("down", cx));
     step(&|window, cx| window.press("enter", cx));
     assert_eq!(first(), Preset::percent(90, 90));
+}
+
+#[gpui_kit::test]
+async fn an_app_can_have_its_own_sizes(cx: &mut TestAppContext) {
+    let harness = Harness::open_settings("app-sizes", cx).await;
+    let shared = Config::default().size.presets;
+    cx.update_window(harness.window, |_, window, cx| {
+        Store::edit(cx, |config| {
+            let mut rule = AppRule::new(AppName::new("a.exe"), None);
+            rule.size = AppSize::Own;
+            rule.presets = vec![Preset::pixels(800, 600)];
+            config.apps = vec![rule];
+        });
+        window.render_frame(cx);
+        window.click(page_item(PageId::Apps), cx);
+        window.render_frame(cx);
+        assert!(window.try_find("add-preset").is_none(), "it starts closed");
+        window.click("toggle-app", cx);
+        window.render_frame(cx);
+        window.click("add-preset", cx);
+        let saved = harness.saved();
+        let expected = [Preset::pixels(800, 600), Preset::percent(50, 50)];
+        assert_eq!(saved.apps[0].presets, expected);
+        assert_eq!(saved.size.presets, shared, "others keep theirs");
+
+        // Someone edits the file meanwhile.
+        let mut edited = saved;
+        edited.apps[0].presets = vec![Preset::percent(30, 30)];
+        config::save(&harness.folder.join("config.toml"), &edited).unwrap();
+        Store::reload(cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(harness.window, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("add-preset", cx);
+        let expected = [30, 50].map(|percent| Preset::percent(percent, percent));
+        assert_eq!(harness.saved().apps[0].presets, expected);
+        window.render_frame(cx);
+        window.click("toggle-app", cx);
+        window.render_frame(cx);
+        assert!(window.try_find("add-preset").is_none(), "it closes again");
+    })
+    .unwrap();
 }

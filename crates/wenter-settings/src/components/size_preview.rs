@@ -105,6 +105,8 @@ impl RenderOnce for SizePreview {
             .h(px(extent.height as f32 * scale))
             .rounded(theme.radius)
             .overflow_hidden()
+            .border_1()
+            .border_color(theme.border)
             // The part that the taskbar takes stays visible around the rest.
             .bg(theme.muted_foreground.opacity(0.3))
             .child(boxed(self.monitor.work).bg(theme.popover))

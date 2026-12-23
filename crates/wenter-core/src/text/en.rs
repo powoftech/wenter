@@ -117,8 +117,29 @@ pub static TEXT: Text = Text {
         intro_detail: "Choose what Wenter does in some apps. All others follow the other pages.",
         add: "Add app",
         none_open: "No other apps are open",
+        size: "Size",
+        size_name: |size| match size {
+            AppSize::Shared => "Same as the Size page",
+            AppSize::Keep => "Keep as is",
+            AppSize::Own => "Own sizes",
+        },
         new_windows: "Center new windows",
         triggers: "Key taps and shortcuts",
+        changes: |rule| {
+            let size = match rule.size {
+                AppSize::Shared => None,
+                AppSize::Keep => Some("Keeps its size".to_owned()),
+                AppSize::Own => Some(sizes(rule)),
+            };
+            let new_windows = (!rule.new_windows).then(|| "New windows not centered".to_owned());
+            let triggers = (!rule.triggers).then(|| "No key taps or shortcuts".to_owned());
+            [size, new_windows, triggers]
+                .into_iter()
+                .flatten()
+                .collect()
+        },
+        show_settings: |app| format!("Show settings for {app}"),
+        hide_settings: |app| format!("Hide settings for {app}"),
         remove: |app| format!("Remove {app}"),
     },
     appearance: AppearanceText {

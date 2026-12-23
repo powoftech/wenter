@@ -7,7 +7,9 @@ mod vi;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    config::{AccentPreset, Action, AppName, ModeChoice, NewWindowSize, StoreError, TapKey},
+    config::{
+        AccentPreset, Action, AppRule, AppSize, ModeChoice, NewWindowSize, StoreError, TapKey,
+    },
     shortcut::{Shortcut, ShortcutError},
 };
 
@@ -146,9 +148,15 @@ pub struct AppsText {
     pub add: &'static str,
     /// Instead of the list of open apps.
     pub none_open: &'static str,
+    pub size: &'static str,
+    pub size_name: fn(AppSize) -> &'static str,
     pub new_windows: &'static str,
     pub triggers: &'static str,
-    pub remove: fn(&AppName) -> String,
+    /// What is different about an app, in a few words each.
+    pub changes: fn(&AppRule) -> Vec<String>,
+    pub show_settings: fn(&str) -> String,
+    pub hide_settings: fn(&str) -> String,
+    pub remove: fn(&str) -> String,
 }
 
 pub struct AppearanceText {
@@ -194,6 +202,12 @@ pub struct GeneralText {
     pub restore_warning: &'static str,
     pub restore_confirm: &'static str,
     pub restore_cancel: &'static str,
+}
+
+/// The sizes of an app, one after the other.
+fn sizes(rule: &AppRule) -> String {
+    let sizes: Vec<_> = rule.presets.iter().map(ToString::to_string).collect();
+    sizes.join(", ")
 }
 
 impl Language {

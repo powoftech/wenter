@@ -13,6 +13,7 @@ public static class Native {
     [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
     [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string kind, string title);
     [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
     [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr window, int id, out RECT rect, int size);
 }
@@ -26,8 +27,8 @@ $configFile = "$folder\wenter\config.toml"
 # Not the first start, so settings stay closed.
 [void](New-Item "$folder\wenter\opened")
 
-function Set-Settings([int]$First, [string]$More = '') {
-    Set-Content $configFile "$More`n[tap]`nkey = `"LeftCtrl`"`n[size]`npresets = [{ width = $First, height = $First }, { width = 40, height = 40 }]" -Encoding ASCII
+function Set-Settings([int]$First, [string]$More = '', [string]$Label = 'false') {
+    Set-Content $configFile "$More`n[tap]`nkey = `"LeftCtrl`"`n[size]`nshow_label = $Label`npresets = [{ width = $First, height = $First }, { width = 40, height = 40 }]" -Encoding ASCII
 }
 function Wait-Events([int]$Milliseconds) {
     $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -123,6 +124,18 @@ try {
     $before = Get-Percent
     Send-Shortcut
     Assert-Percent 'an excluded app ignores the shortcut' $before
+    Set-Settings 55 "[[apps]]`nname = `"$app`"`nsize = `"own`"`npresets = [{ width = 48, height = 48 }]"; Wait-Events 600
+    Send-Shortcut
+    Assert-Percent 'an app can have its own size' 48
+    Set-Settings 55 '' 'true'; Wait-Events 600
+    # PowerShell would pass $null as an empty title.
+    $none = [NullString]::Value
+    Assert-That 'no size label before a change' ([Native]::FindWindow('wenter-size-label', $none) -eq [IntPtr]::Zero)
+    Send-Shortcut
+    Assert-Percent 'the size still changes with the label on' 55
+    Assert-That 'the label shows without taking focus' ([Native]::FindWindow('wenter-size-label', $none) -ne [IntPtr]::Zero -and [Native]::GetForegroundWindow() -eq $form.Handle)
+    Wait-Events 1200
+    Assert-That 'the label goes away' ([Native]::FindWindow('wenter-size-label', $none) -eq [IntPtr]::Zero)
     $agent.Refresh()
     "agent: {0:N1} MB working set, {1:N1} MB commit, {2:N0} ms CPU" -f ($agent.WorkingSet64 / 1MB), ($agent.PrivateMemorySize64 / 1MB), $agent.TotalProcessorTime.TotalMilliseconds
 } finally {

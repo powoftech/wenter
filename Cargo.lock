@@ -7797,6 +7797,7 @@ version = "0.2.0"
 dependencies = [
  "async-channel",
  "gpui-kit",
+ "image",
  "raw-window-handle",
  "rust-i18n",
  "wenter-core",

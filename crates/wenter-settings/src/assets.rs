@@ -8,6 +8,8 @@ icon_assets!(
     ExtraIcons,
     [
         AppWindow,
+        ChevronDown,
+        ChevronUp,
         Keyboard,
         LayoutGrid,
         Palette,

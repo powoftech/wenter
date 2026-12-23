@@ -1,6 +1,7 @@
 //! The settings window.
 
 mod assets;
+mod catalog;
 mod components;
 mod pages;
 mod root;

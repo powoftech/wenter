@@ -1,4 +1,5 @@
 pub mod accent_picker;
+pub mod app_card;
 pub mod choice;
 pub mod custom_color;
 pub mod navigation;

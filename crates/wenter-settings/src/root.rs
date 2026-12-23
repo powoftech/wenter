@@ -6,7 +6,6 @@ use crate::{
     components::{
         accent_picker::AccentPicker,
         navigation::Navigation,
-        page::Page,
         preset_list::{PresetList, SizesOf},
         status_banner::StatusBanner,
         window_bar::WindowBar,
@@ -20,7 +19,7 @@ pub struct SettingsRoot {
     page: PageId,
     triggers: TriggersPage,
     presets: Entity<PresetList>,
-    apps: AppsPage,
+    apps: Entity<AppsPage>,
     accent: Entity<AccentPicker>,
     /// The language on display.
     text: &'static Text,
@@ -36,7 +35,7 @@ impl SettingsRoot {
             page: PageId::Triggers,
             triggers: TriggersPage::new(window, cx),
             presets: cx.new(|cx| PresetList::new(SizesOf::AllApps, window, cx)),
-            apps: AppsPage::new(cx),
+            apps: cx.new(AppsPage::new),
             accent: cx.new(|cx| AccentPicker::new(window, cx)),
             text: Store::text(cx),
             size: window_size::current(cx),
@@ -77,15 +76,17 @@ impl SettingsRoot {
         }
     }
 
-    fn render_page(&self, cx: &App) -> Page {
-        match self.page {
+    fn render_page(&self, cx: &App) -> AnyElement {
+        let page = match self.page {
+            // It keeps track of which apps are open.
+            PageId::Apps => return self.apps.clone().into_any_element(),
             PageId::Triggers => self.triggers.render(&self.text.triggers, cx),
             PageId::Size => pages::size::page(&self.text.size, &self.presets, cx),
             PageId::NewWindows => pages::new_windows::page(&self.text.new_windows, cx),
-            PageId::Apps => self.apps.render(&self.text.apps, cx),
             PageId::Appearance => pages::appearance::page(&self.text.appearance, &self.accent, cx),
             PageId::General => pages::general::page(&self.text.general, cx),
-        }
+        };
+        page.into_any_element()
     }
 }
 

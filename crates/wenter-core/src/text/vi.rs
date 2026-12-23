@@ -117,8 +117,29 @@ pub static TEXT: Text = Text {
         intro_detail: "Chọn việc Wenter làm trong một số ứng dụng. Các ứng dụng khác theo những trang còn lại.",
         add: "Thêm ứng dụng",
         none_open: "Không có ứng dụng nào khác đang mở",
+        size: "Kích thước",
+        size_name: |size| match size {
+            AppSize::Shared => "Theo trang Kích thước",
+            AppSize::Keep => "Giữ nguyên",
+            AppSize::Own => "Kích thước riêng",
+        },
         new_windows: "Căn giữa cửa sổ mới",
         triggers: "Nhấn phím liên tiếp và phím tắt",
+        changes: |rule| {
+            let size = match rule.size {
+                AppSize::Shared => None,
+                AppSize::Keep => Some("Giữ nguyên kích thước".to_owned()),
+                AppSize::Own => Some(sizes(rule)),
+            };
+            let new_windows = (!rule.new_windows).then(|| "Không căn giữa cửa sổ mới".to_owned());
+            let triggers = (!rule.triggers).then(|| "Không nhận phím kích hoạt".to_owned());
+            [size, new_windows, triggers]
+                .into_iter()
+                .flatten()
+                .collect()
+        },
+        show_settings: |app| format!("Hiện cài đặt của {app}"),
+        hide_settings: |app| format!("Ẩn cài đặt của {app}"),
         remove: |app| format!("Xóa {app}"),
     },
     appearance: AppearanceText {

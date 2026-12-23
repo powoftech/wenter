@@ -267,13 +267,17 @@ impl Render for PresetList {
         v_flex()
             .gap_2()
             .text_sm()
-            .child(
-                v_flex()
-                    .gap_1()
-                    .pb_2()
-                    .child(Label::new(text.presets))
-                    .child(Label::new(text.presets_detail).text_color(cx.theme().muted_foreground)),
-            )
+            // An app's are right below the choice to have them.
+            .when(for_all, |this| {
+                let secondary = cx.theme().muted_foreground;
+                this.child(
+                    v_flex()
+                        .gap_1()
+                        .pb_2()
+                        .child(Label::new(text.presets))
+                        .child(Label::new(text.presets_detail).text_color(secondary)),
+                )
+            })
             .children(preview.map(|preview| {
                 h_flex()
                     .justify_center()
