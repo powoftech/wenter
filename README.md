@@ -1,5 +1,7 @@
 # Wenter
 
+![Wenter. Center any window with a triple tap.](assets/social-preview.png)
+
 Centers and resizes the active window on Windows 11.
 
 - Tap **Right Shift** three times, or press **Ctrl+Alt+C**.
