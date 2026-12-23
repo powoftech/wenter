@@ -82,12 +82,24 @@ fn named_switch(
     set: impl Fn(&mut Config, bool) + 'static,
     cx: &App,
 ) -> SettingRow {
-    let control = Switch::new("switch")
+    SettingRow::new(
+        title,
+        detail,
+        bare_switch(name, get, set, cx).disabled(disabled),
+    )
+}
+
+/// A switch bound to one yes-or-no setting, without its row.
+fn bare_switch(
+    name: impl Into<SharedString>,
+    get: impl Fn(&Config) -> bool,
+    set: impl Fn(&mut Config, bool) + 'static,
+    cx: &App,
+) -> Switch {
+    Switch::new("switch")
         .accessibility_label(name)
         .checked(get(Store::config(cx)))
-        .disabled(disabled)
-        .on_click(move |on, _, cx| Store::edit(cx, |config| set(config, *on)));
-    SettingRow::new(title, detail, control)
+        .on_click(move |on, _, cx| Store::edit(cx, |config| set(config, *on)))
 }
 
 /// A drop-down bound to one setting.
@@ -100,11 +112,11 @@ fn choice<T: Copy + PartialEq + 'static>(
     cx: &App,
 ) -> SettingRow {
     let control = Choice {
-        title,
+        title: title.into(),
         options,
         current: get(Store::config(cx)),
         disabled,
-        on_choose: Rc::new(move |option, cx| Store::edit(cx, |config| set(config, option))),
+        on_choose: Rc::new(move |option, _, cx| Store::edit(cx, |config| set(config, option))),
     };
     SettingRow::new(title, None, control)
 }

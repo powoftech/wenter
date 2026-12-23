@@ -7,6 +7,7 @@ use gpui_kit::{
 use wenter_core::{
     config::{
         self, AccentChoice, AccentPreset, Action, AppName, AppRule, Config, Preset, SidebarState,
+        Unit,
     },
     text::LanguageChoice,
 };
@@ -15,7 +16,10 @@ use gpui_kit::component::WindowExt;
 
 use super::SettingsRoot;
 use crate::{
-    components::{accent_picker::AccentPicker, preset_list::PresetList},
+    components::{
+        accent_picker::AccentPicker,
+        preset_list::{PresetList, SizesOf},
+    },
     pages::PageId,
     store::{Problem, Store},
 };
@@ -102,8 +106,9 @@ async fn escape_cancels_recording(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 async fn sizes_can_be_added_and_removed(cx: &mut TestAppContext) {
-    let build =
-        |window: &mut Window, cx: &mut gpui_kit::App| cx.new(|cx| PresetList::new(window, cx));
+    let build = |window: &mut Window, cx: &mut gpui_kit::App| {
+        cx.new(|cx| PresetList::new(SizesOf::AllApps, window, cx))
+    };
     let harness = Harness::open("sizes", build, cx).await;
     cx.update_window(harness.window, |_, window, cx| {
         window.render_frame(cx);
@@ -120,8 +125,9 @@ async fn sizes_can_be_added_and_removed(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 async fn focus_stays_near_a_removed_size(cx: &mut TestAppContext) {
-    let build =
-        |window: &mut Window, cx: &mut gpui_kit::App| cx.new(|cx| PresetList::new(window, cx));
+    let build = |window: &mut Window, cx: &mut gpui_kit::App| {
+        cx.new(|cx| PresetList::new(SizesOf::AllApps, window, cx))
+    };
     let harness = Harness::open("focus", build, cx).await;
     let sizes = || harness.saved().size.presets.len();
     cx.update_window(harness.window, |_, window, cx| {
@@ -175,8 +181,8 @@ async fn changing_the_language_changes_the_text(cx: &mut TestAppContext) {
             assert!(std::ptr::eq(Store::text(cx), choice.language().text()));
             let keys = Config::default().shortcut.keys;
             let button = window.find(RECORD_CENTER);
-            let expected =
-                (choice.language().text().triggers.shortcut_button)(Action::Center, keys);
+            let action = (choice.language().text().triggers.action)(Action::Center);
+            let expected = format!("{action}, {keys}");
             assert_eq!(button.label(), Some(expected.as_str()));
         }
     })
@@ -188,15 +194,15 @@ async fn tab_reaches_every_control(cx: &mut TestAppContext) {
     let harness = Harness::open_settings("reach", cx).await;
     cx.update_window(harness.window, |_, window, cx| {
         window.render_frame(cx);
-        // The sidebar button, the page list, two switches, the key, two numbers and the shortcut.
+        // The sidebar button, the page list, a switch, the key, two numbers and the shortcut.
         let mut presses = 0;
         while window.find(RECORD_CENTER).focused() != Some(true) {
             window.press("tab", cx);
             window.render_frame(cx);
             presses += 1;
-            assert!(presses <= 8, "the shortcut is out of reach");
+            assert!(presses <= 7, "the shortcut is out of reach");
         }
-        assert_eq!(presses, 8);
+        assert_eq!(presses, 7);
     })
     .unwrap();
 }
@@ -498,4 +504,35 @@ async fn options_for_new_windows_need_the_switch(cx: &mut TestAppContext) {
         assert!(new_windows().dialogs);
     })
     .unwrap();
+}
+
+#[gpui_kit::test]
+async fn a_size_can_switch_to_pixels_and_back(cx: &mut TestAppContext) {
+    let build = |window: &mut Window, cx: &mut gpui_kit::App| {
+        cx.new(|cx| PresetList::new(SizesOf::AllApps, window, cx))
+    };
+    let harness = Harness::open("units", build, cx).await;
+    let mut step = |act: &dyn Fn(&mut Window, &mut gpui_kit::App)| {
+        cx.update_window(harness.window, |_, window, cx| {
+            window.render_frame(cx);
+            act(window, cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+    };
+    let first = || harness.saved().size.presets[0];
+    let open = |window: &mut Window, cx: &mut gpui_kit::App| {
+        window.within(("preset", 0_usize)).click("choice", cx);
+    };
+    step(&open);
+    step(&|window, cx| window.press("down", cx));
+    step(&|window, cx| window.press("down", cx));
+    step(&|window, cx| window.press("enter", cx));
+    let pixels = first();
+    assert_eq!(pixels.unit, Unit::Pixels);
+    assert!(pixels.width > 100, "it is converted");
+    step(&open);
+    step(&|window, cx| window.press("down", cx));
+    step(&|window, cx| window.press("enter", cx));
+    assert_eq!(first(), Preset::percent(90, 90));
 }

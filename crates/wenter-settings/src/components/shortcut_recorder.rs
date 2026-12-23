@@ -1,6 +1,4 @@
-use gpui_kit::component::{
-    ActiveTheme, Disableable, Selectable, button::Button, live_region::LiveRegion, v_flex,
-};
+use gpui_kit::component::{Disableable, Selectable, button::Button};
 use gpui_kit::{prelude::*, *};
 use wenter_core::{
     config::Action,
@@ -10,8 +8,9 @@ use wenter_core::{
 
 use crate::store::Store;
 
-/// Shows the shortcut of an action. Click it, then press the new one. Escape cancels, and
-/// Tab moves on as usual.
+/// Shows the shortcut of an action. Click it, then press the new one. Escape
+/// cancels, and Tab moves on as usual. Whoever shows this also shows its
+/// [`problem`](Self::problem).
 pub struct ShortcutRecorder {
     action: Action,
     /// The button's focus, so recording never leaves the user somewhere else.
@@ -107,7 +106,7 @@ impl ShortcutRecorder {
     }
 
     /// The file, or turning another action on, can still make two share keys.
-    fn problem(&self, cx: &App) -> Option<String> {
+    pub fn problem(&self, cx: &App) -> Option<String> {
         let (config, text) = (Store::config(cx), &Store::text(cx).triggers);
         let shared = || {
             let enabled = config.trigger(self.action).enabled && !self.recording;
@@ -133,17 +132,17 @@ fn to_shortcut(keystroke: &Keystroke) -> Result<Shortcut, ShortcutError> {
 impl Render for ShortcutRecorder {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let text = &Store::text(cx).triggers;
-        let problem = self.problem(cx);
         let shortcut = Store::config(cx).trigger(self.action);
         let (label, name) = if self.recording {
             (text.recording.to_owned(), text.recording.to_owned())
         } else {
             let keys = shortcut.keys;
-            (keys.to_string(), (text.shortcut_button)(self.action, keys))
+            (
+                keys.to_string(),
+                format!("{}, {keys}", (text.action)(self.action)),
+            )
         };
-        v_flex()
-            .items_end()
-            .gap_1()
+        div()
             .capture_key_down(
                 cx.listener(|this, event, window, cx| this.on_key_down(event, window, cx)),
             )
@@ -156,14 +155,6 @@ impl Render for ShortcutRecorder {
                     .disabled(!shortcut.enabled)
                     .on_click(cx.listener(|this, _, window, cx| this.start(window, cx))),
             )
-            .when_some(problem, |this, problem| {
-                this.child(
-                    LiveRegion::new("shortcut-error", problem)
-                        .assertive()
-                        .text_sm()
-                        .text_color(cx.theme().danger),
-                )
-            })
     }
 }
 

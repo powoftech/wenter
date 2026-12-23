@@ -1,11 +1,11 @@
-use gpui_kit::component::input::InputState;
+use gpui_kit::component::{h_flex, input::InputState};
 use gpui_kit::{prelude::*, *};
 use wenter_core::{
     config::{Action, PRESSES, TIMEOUT_MS, TapKey},
     text::TriggersText,
 };
 
-use super::{choice, named_switch, switch};
+use super::{bare_switch, choice, switch};
 use crate::{
     components::{
         number_field::NumberField,
@@ -55,10 +55,9 @@ impl TriggersPage {
     }
 
     pub fn render(&self, text: &'static TriggersText, cx: &App) -> Page {
-        let taps = Page::new(text.title).group(self.key_taps(text, cx));
-        Action::ALL.into_iter().fold(taps, |page, action| {
-            page.group(self.shortcut(action, text, cx))
-        })
+        Page::new(text.title)
+            .group(self.key_taps(text, cx))
+            .group(self.shortcuts(text, cx))
     }
 
     fn key_taps(&self, text: &'static TriggersText, cx: &App) -> Group {
@@ -92,22 +91,26 @@ impl TriggersPage {
             ))
     }
 
-    fn shortcut(&self, action: Action, text: &'static TriggersText, cx: &App) -> Group {
+    fn shortcuts(&self, text: &'static TriggersText, cx: &App) -> Group {
+        let intro = SettingRow::new(text.shortcuts, Some(text.shortcuts_detail), Empty).heading();
+        Action::ALL
+            .into_iter()
+            .fold(Group::new().row(intro), |group, action| {
+                group.row(self.shortcut(action, text, cx))
+            })
+    }
+
+    fn shortcut(&self, action: Action, text: &'static TriggersText, cx: &App) -> SettingRow {
+        let recorder = &self.recorders[action as usize];
         let title = (text.action)(action);
-        Group::new()
-            .row(named_switch(
-                title,
-                title,
-                (text.action_detail)(action),
-                false,
-                move |config| config.trigger(action).enabled,
-                move |config, on| config.trigger_mut(action).enabled = on,
-                cx,
-            ))
-            .row(SettingRow::new(
-                text.shortcut_keys,
-                Some(text.shortcut_keys_detail),
-                self.recorders[action as usize].clone(),
-            ))
+        let switch = bare_switch(
+            title,
+            move |config| config.trigger(action).enabled,
+            move |config, on| config.trigger_mut(action).enabled = on,
+            cx,
+        );
+        let control = h_flex().gap_4().child(recorder.clone()).child(switch);
+        SettingRow::new(title, Some((text.action_detail)(action)), control)
+            .error(recorder.read(cx).problem(cx))
     }
 }

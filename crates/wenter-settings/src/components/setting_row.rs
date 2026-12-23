@@ -1,4 +1,6 @@
-use gpui_kit::component::{ActiveTheme, StyledExt, h_flex, label::Label, v_flex};
+use gpui_kit::component::{
+    ActiveTheme, StyledExt, h_flex, label::Label, live_region::LiveRegion, v_flex,
+};
 use gpui_kit::{prelude::*, *};
 
 /// A setting: what it is on the left, its control on the right or below.
@@ -11,6 +13,7 @@ pub struct SettingRow {
     control: AnyElement,
     stacked: bool,
     heading: bool,
+    error: Option<SharedString>,
 }
 
 impl SettingRow {
@@ -25,12 +28,19 @@ impl SettingRow {
             control: control.into_any_element(),
             stacked: false,
             heading: false,
+            error: None,
         }
     }
 
     /// Stands out, for a row that names the ones below it.
     pub fn heading(mut self) -> Self {
         self.heading = true;
+        self
+    }
+
+    /// Says below the row what is wrong with it.
+    pub fn error(mut self, error: Option<impl Into<SharedString>>) -> Self {
+        self.error = error.map(Into::into);
         self
     }
 
@@ -58,11 +68,23 @@ impl RenderOnce for SettingRow {
                 .child(texts.flex_1())
                 .child(div().flex_shrink_0().child(self.control))
         };
-        row.id("row")
+        let row = row
+            .id("row")
             .role(Role::Group)
             .aria_label(self.title)
             .when_some(self.detail, |this, detail| this.aria_description(detail))
             .w_full()
-            .gap_3()
+            .gap_3();
+        v_flex()
+            .gap_1()
+            .child(row)
+            .when_some(self.error, |this, error| {
+                this.child(
+                    LiveRegion::new("error", error)
+                        .assertive()
+                        .text_sm()
+                        .text_color(cx.theme().danger),
+                )
+            })
     }
 }

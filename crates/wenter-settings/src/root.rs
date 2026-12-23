@@ -4,8 +4,12 @@ use wenter_core::text::Text;
 
 use crate::{
     components::{
-        accent_picker::AccentPicker, navigation::Navigation, page::Page, preset_list::PresetList,
-        status_banner::StatusBanner, window_bar::WindowBar,
+        accent_picker::AccentPicker,
+        navigation::Navigation,
+        page::Page,
+        preset_list::{PresetList, SizesOf},
+        status_banner::StatusBanner,
+        window_bar::WindowBar,
     },
     pages::{self, PageId, apps::AppsPage, triggers::TriggersPage},
     store::{Replaced, Store},
@@ -31,7 +35,7 @@ impl SettingsRoot {
         Self {
             page: PageId::Triggers,
             triggers: TriggersPage::new(window, cx),
-            presets: cx.new(|cx| PresetList::new(window, cx)),
+            presets: cx.new(|cx| PresetList::new(SizesOf::AllApps, window, cx)),
             apps: AppsPage::new(cx),
             accent: cx.new(|cx| AccentPicker::new(window, cx)),
             text: Store::text(cx),
@@ -59,7 +63,7 @@ impl SettingsRoot {
         cx: &mut Context<Self>,
     ) {
         self.triggers = TriggersPage::new(window, cx);
-        self.presets = cx.new(|cx| PresetList::new(window, cx));
+        self.presets = cx.new(|cx| PresetList::new(SizesOf::AllApps, window, cx));
         self.accent = cx.new(|cx| AccentPicker::new(window, cx));
         cx.notify();
     }

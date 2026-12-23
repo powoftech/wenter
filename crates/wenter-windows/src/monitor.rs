@@ -31,6 +31,13 @@ impl Monitor {
         handles.into_iter().filter_map(Self::from_handle).collect()
     }
 
+    /// The main one, where Windows counts from.
+    pub fn primary() -> Option<Self> {
+        Self::all()
+            .into_iter()
+            .find(|monitor| (monitor.full.left, monitor.full.top) == (0, 0))
+    }
+
     pub fn count() -> usize {
         // SAFETY: no pointers involved.
         unsafe { GetSystemMetrics(SM_CMONITORS) }

@@ -8,12 +8,13 @@ use gpui_kit::{prelude::*, *};
 
 use super::popup_button::{keyed_focus, popup_button};
 
-pub type OnChoose<T> = Rc<dyn Fn(T, &mut App)>;
+pub type OnChoose<T> = Rc<dyn Fn(T, &mut Window, &mut App)>;
 
 /// A drop-down that picks one of a few options.
 #[derive(IntoElement)]
 pub struct Choice<T: Copy + PartialEq + 'static> {
-    pub title: &'static str,
+    /// What a screen reader calls it.
+    pub title: SharedString,
     pub options: Vec<(T, &'static str)>,
     pub current: T,
     pub disabled: bool,
@@ -44,7 +45,7 @@ impl<T: Copy + PartialEq + 'static> RenderOnce for Choice<T> {
                     menu.item(
                         PopupMenuItem::new(label)
                             .checked(option == current)
-                            .on_click(move |_, _, cx| on_choose(option, cx)),
+                            .on_click(move |_, window, cx| on_choose(option, window, cx)),
                     )
                 })
             })

@@ -17,7 +17,6 @@ use crate::store::Store;
 pub struct NumberField {
     state: Entity<InputState>,
     name: SharedString,
-    suffix: Option<&'static str>,
     disabled: bool,
 }
 
@@ -54,14 +53,8 @@ impl NumberField {
         Self {
             state: state.clone(),
             name: name.into(),
-            suffix: None,
             disabled: false,
         }
-    }
-
-    pub fn suffix(mut self, suffix: &'static str) -> Self {
-        self.suffix = Some(suffix);
-        self
     }
 
     pub fn disabled(mut self, disabled: bool) -> Self {
@@ -105,8 +98,7 @@ impl RenderOnce for NumberField {
                     .disabled(self.disabled)
                     .h_full()
                     .gap_0()
-                    .text_align(TextAlign::Center)
-                    .when_some(self.suffix, |this, suffix| this.suffix(suffix)),
+                    .text_align(TextAlign::Center),
             )
             .increment_button(move |button| step_button(button, text.increase, IconName::Plus));
         div()

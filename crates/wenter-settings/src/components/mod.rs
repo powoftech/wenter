@@ -9,5 +9,6 @@ pub mod preset_list;
 pub mod restore_button;
 pub mod setting_row;
 pub mod shortcut_recorder;
+pub mod size_preview;
 pub mod status_banner;
 pub mod window_bar;

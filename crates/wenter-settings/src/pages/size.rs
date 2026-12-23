@@ -19,6 +19,10 @@ pub fn page(text: &'static SizeText, presets: &Entity<PresetList>, cx: &App) -> 
                     |config, on| config.size.resize = on,
                     cx,
                 ))
+                .row(presets.clone()),
+        )
+        .group(
+            Group::new()
                 .row(switch(
                     text.fixed_size,
                     Some(text.fixed_size_detail),
@@ -26,7 +30,14 @@ pub fn page(text: &'static SizeText, presets: &Entity<PresetList>, cx: &App) -> 
                     |config| config.size.force_non_resizable,
                     |config, on| config.size.force_non_resizable = on,
                     cx,
+                ))
+                .row(switch(
+                    text.label,
+                    Some(text.label_detail),
+                    false,
+                    |config| config.size.show_label,
+                    |config, on| config.size.show_label = on,
+                    cx,
                 )),
         )
-        .group(Group::new().row(presets.clone()))
 }
