@@ -5,6 +5,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use super::{
     appearance::Appearance,
     apps::{self, AppRule},
+    size::{self, Size},
 };
 use crate::{shortcut::Shortcut, text::LanguageChoice};
 
@@ -12,8 +13,6 @@ pub const VERSION: u32 = 1;
 /// Five Shift presses opens the Sticky Keys prompt, so stop at four.
 pub const PRESSES: RangeInclusive<u8> = 2..=4;
 pub const TIMEOUT_MS: RangeInclusive<u32> = 300..=3000;
-pub const PERCENT: RangeInclusive<u8> = 20..=100;
-pub const MAX_PRESETS: usize = 6;
 const UNDO_KEYS: Shortcut = Shortcut::ctrl_alt(b'Z');
 const NEXT_MONITOR_KEYS: Shortcut = Shortcut::ctrl_alt(b'M');
 
@@ -60,21 +59,6 @@ pub struct ShortcutTrigger {
     pub keys: Shortcut,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Size {
-    pub resize: bool,
-    pub force_non_resizable: bool,
-    pub presets: Vec<Preset>,
-}
-
-/// Share of the monitor's work area, in percent.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Preset {
-    pub width: u8,
-    pub height: u8,
-}
-
 /// Centering windows as they open.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -109,13 +93,7 @@ impl Config {
         self.version = VERSION;
         self.tap.presses = clamp(self.tap.presses, PRESSES);
         self.tap.timeout_ms = clamp(self.tap.timeout_ms, TIMEOUT_MS);
-        self.size.presets.truncate(MAX_PRESETS);
-        if self.size.presets.is_empty() {
-            self.size.presets = Size::default().presets;
-        }
-        for preset in &mut self.size.presets {
-            *preset = Preset::new(preset.width, preset.height);
-        }
+        size::normalize(&mut self.size.presets);
         apps::normalize(&mut self.apps);
         self
     }
@@ -130,15 +108,6 @@ impl TapKey {
         Self::LeftAlt,
         Self::RightAlt,
     ];
-}
-
-impl Preset {
-    pub fn new(width: u8, height: u8) -> Self {
-        Self {
-            width: clamp(width, PERCENT),
-            height: clamp(height, PERCENT),
-        }
-    }
 }
 
 impl Default for Config {
@@ -212,16 +181,6 @@ fn next_monitor_trigger<'de, D: Deserializer<'de>>(
     trigger_with(NEXT_MONITOR_KEYS, deserializer)
 }
 
-impl Default for Size {
-    fn default() -> Self {
-        Self {
-            resize: true,
-            force_non_resizable: false,
-            presets: [90, 75, 60].map(|p| Preset::new(p, p)).to_vec(),
-        }
-    }
-}
-
 impl Default for General {
     fn default() -> Self {
         Self {
@@ -232,6 +191,6 @@ impl Default for General {
     }
 }
 
-fn clamp<T: Ord + Copy>(value: T, range: RangeInclusive<T>) -> T {
+pub(super) fn clamp<T: Ord + Copy>(value: T, range: RangeInclusive<T>) -> T {
     value.clamp(*range.start(), *range.end())
 }

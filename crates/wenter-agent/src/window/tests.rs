@@ -8,7 +8,7 @@ use std::{
 };
 
 use wenter_core::{
-    config::{Preset, Size},
+    config::{AppRule, AppSize, Config, Preset, Size},
     geometry::{Extent, Rect},
     history::History,
 };
@@ -120,7 +120,10 @@ unsafe extern "system" fn procedure(
 
 fn presets(percents: &[u8]) -> Size {
     Size {
-        presets: percents.iter().map(|p| Preset::new(*p, *p)).collect(),
+        presets: percents
+            .iter()
+            .map(|p| Preset::percent((*p).into(), (*p).into()))
+            .collect(),
         ..Size::default()
     }
 }
@@ -142,9 +145,53 @@ fn resizable_windows_step_through_presets() {
     let (size, mut history) = (presets(&[90, 75]), History::default());
     for percent in [90, 75, 90] {
         placement::center(target, &size, &mut history).unwrap();
-        let expected = work.scale(Preset::new(percent, percent));
+        let expected = Preset::percent(percent, percent).extent(work);
         assert_eq!(assert_centered(target), expected, "{percent}%");
     }
+}
+
+#[test]
+fn pixel_sizes_are_exact_and_fit_on_the_screen() {
+    let window = TestWindow::new(WS_OVERLAPPEDWINDOW);
+    let target = window.target();
+    let work = target.monitor().unwrap().work.extent();
+    let size = Size {
+        presets: vec![Preset::pixels(640, 480), Preset::pixels(8000, 8000)],
+        ..Size::default()
+    };
+    let mut history = History::default();
+    let used = placement::center(target, &size, &mut history).unwrap();
+    assert_eq!(used, Some(Preset::pixels(640, 480)));
+    let expected = Extent {
+        width: 640,
+        height: 480,
+    };
+    assert_eq!(assert_centered(target), expected);
+    placement::center(target, &size, &mut history).unwrap();
+    assert_eq!(assert_centered(target), work);
+}
+
+#[test]
+fn windows_follow_the_rule_for_their_app() {
+    let window = TestWindow::new(WS_OVERLAPPEDWINDOW);
+    let target = window.target();
+    let work = target.monitor().unwrap().work.extent();
+    let mut rule = AppRule::new(target.app().unwrap(), None);
+    rule.size = AppSize::Own;
+    rule.presets = vec![Preset::percent(50, 40)];
+    let mut config = Config::default();
+    config.apps.push(rule);
+    let center = |config: &Config| {
+        let size = config.size_for(config.app(&target.app().unwrap()));
+        placement::center(target, &size, &mut History::default()).unwrap();
+        assert_centered(target)
+    };
+    let own = Preset::percent(50, 40).extent(work);
+    assert_eq!(center(&config), own);
+    config.apps[0].size = AppSize::Keep;
+    assert_eq!(center(&config), own, "it keeps what it has");
+    config.apps[0].size = AppSize::Shared;
+    assert_eq!(center(&config), Preset::percent(90, 90).extent(work));
 }
 
 #[test]
@@ -159,7 +206,10 @@ fn maximized_windows_are_restored_to_the_first_preset() {
     placement::center(target, &size, &mut history).unwrap();
     assert!(!target.is_maximized());
     let work = target.monitor().unwrap().work.extent();
-    assert_eq!(assert_centered(target), work.scale(Preset::new(90, 90)));
+    assert_eq!(
+        assert_centered(target),
+        Preset::percent(90, 90).extent(work)
+    );
 }
 
 #[test]
@@ -247,7 +297,10 @@ fn undo_returns_to_the_exact_old_place() {
     assert_eq!(target.outer_rect(), before);
     placement::center(target, &size, &mut history).unwrap();
     let work = target.monitor().unwrap().work.extent();
-    assert_eq!(assert_centered(target), work.scale(Preset::new(90, 90)));
+    assert_eq!(
+        assert_centered(target),
+        Preset::percent(90, 90).extent(work)
+    );
 }
 
 #[test]

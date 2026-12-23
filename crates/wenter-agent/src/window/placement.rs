@@ -2,7 +2,7 @@
 //! centered, not the invisible borders around them.
 
 use wenter_core::{
-    config::Size,
+    config::{Preset, Size},
     geometry::{Extent, Insets, Rect, next_monitor},
     history::{History, Placement},
 };
@@ -13,17 +13,17 @@ use windows::{Win32::Foundation::E_FAIL, core::Result};
 use super::mover;
 
 /// Centers the window, choosing its size from the presets when it can resize.
-pub fn center(target: Target, size: &Size, history: &mut History) -> Result<()> {
+/// Returns the one it chose.
+pub fn center(target: Target, size: &Size, history: &mut History) -> Result<Option<Preset>> {
     let before = target.placement().ok_or(E_FAIL)?;
     let work = target.monitor().ok_or(E_FAIL)?.work;
-    let preset = can_resize(target, size)
+    let index = can_resize(target, size)
         .then(|| history.next_preset(target.id(), before, size.presets.len()));
-    let wanted = preset
-        .and_then(|index| size.presets.get(index))
-        .map(|preset| work.extent().scale(*preset));
+    let preset = index.and_then(|index| size.presets.get(index)).copied();
+    let wanted = preset.map(|preset| preset.extent(work.extent()));
     let placed = put_in_center(target, before, work, wanted)?;
-    history.record(target.id(), before, placed, preset);
-    Ok(())
+    history.record(target.id(), before, placed, index);
+    Ok(preset)
 }
 
 /// Puts the window back where it was before Wenter changed it.

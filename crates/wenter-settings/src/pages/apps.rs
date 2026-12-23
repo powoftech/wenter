@@ -113,7 +113,7 @@ fn choices(menu: PopupMenu, apps: Vec<AppName>, text: &'static AppsText) -> Popu
 }
 
 fn add(app: AppName, cx: &mut App) {
-    Store::edit(cx, |config| config.apps.push(AppRule::new(app)));
+    Store::edit(cx, |config| config.apps.push(AppRule::new(app, None)));
 }
 
 /// A switch bound to one yes-or-no setting of an app.
@@ -149,7 +149,9 @@ mod tests {
     #[test]
     fn listed_apps_are_not_offered_again() {
         let mut config = Config::default();
-        config.apps.push(AppRule::new(AppName::new("Chrome.exe")));
+        config
+            .apps
+            .push(AppRule::new(AppName::new("Chrome.exe"), None));
         let open = ["chrome.exe", "notepad.exe"].map(AppName::new).to_vec();
         assert_eq!(not_listed(open, &config), [AppName::new("notepad.exe")]);
     }

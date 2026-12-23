@@ -114,7 +114,7 @@ async fn sizes_can_be_added_and_removed(cx: &mut TestAppContext) {
             .click(("remove", 0_usize), cx);
     })
     .unwrap();
-    let expected = [75, 60, 50].map(|percent| Preset::new(percent, percent));
+    let expected = [75, 60, 50].map(|percent| Preset::percent(percent, percent));
     assert_eq!(harness.saved().size.presets, expected);
 }
 
@@ -252,7 +252,7 @@ async fn ask_to_restore(name: &str, cx: &mut TestAppContext) -> Harness {
     let harness = Harness::open_settings(name, cx).await;
     cx.update_window(harness.window, |_, window, cx| {
         Store::edit(cx, |config| {
-            config.size.presets = vec![Preset::new(50, 50)];
+            config.size.presets = vec![Preset::percent(50, 50)];
             config.general.language = LanguageChoice::Vietnamese;
         });
         window.render_frame(cx);
@@ -298,7 +298,7 @@ async fn restoring_resets_the_file_and_the_fields(cx: &mut TestAppContext) {
         window.click("add-preset", cx);
     })
     .unwrap();
-    let expected = [90, 75, 60, 50].map(|percent| Preset::new(percent, percent));
+    let expected = [90, 75, 60, 50].map(|percent| Preset::percent(percent, percent));
     assert_eq!(harness.saved().size.presets, expected);
 }
 
@@ -407,7 +407,7 @@ async fn edits_made_elsewhere_are_kept(cx: &mut TestAppContext) {
     cx.update_window(harness.window, |_, _, cx| {
         Store::edit(cx, |config| config.tap.presses = 2);
         let mut edited = harness.saved();
-        edited.size.presets = vec![Preset::new(40, 40)];
+        edited.size.presets = vec![Preset::percent(40, 40)];
         config::save(&file, &edited).unwrap();
         Store::reload(cx);
         assert_eq!(Store::config(cx), &edited);
@@ -423,7 +423,7 @@ async fn edits_made_elsewhere_are_kept(cx: &mut TestAppContext) {
     })
     .unwrap();
     let saved = harness.saved();
-    assert_eq!(saved.size.presets, [40, 50].map(|p| Preset::new(p, p)));
+    assert_eq!(saved.size.presets, [40, 50].map(|p| Preset::percent(p, p)));
     assert_eq!(saved.tap.presses, 2);
 }
 
@@ -452,7 +452,7 @@ async fn apps_can_be_changed_and_removed(cx: &mut TestAppContext) {
     cx.update_window(harness.window, |_, window, cx| {
         Store::edit(cx, |config| {
             config.apps = ["a.exe", "b.exe"]
-                .map(|name| AppRule::new(AppName::new(name)))
+                .map(|name| AppRule::new(AppName::new(name), None))
                 .to_vec();
         });
         window.render_frame(cx);

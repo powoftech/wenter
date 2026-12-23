@@ -1,5 +1,5 @@
 use wenter_core::{
-    config::Preset,
+    config::{Preset, Unit},
     geometry::{Extent, Insets, Rect, next_monitor},
     history::{History, Placement},
 };
@@ -16,7 +16,7 @@ const fn rect(left: i32, top: i32, right: i32, bottom: i32) -> Rect {
 #[test]
 fn scales_and_centers_in_the_work_area() {
     let work = rect(0, 0, 3840, 2088);
-    let size = work.extent().scale(Preset::new(90, 90));
+    let size = Preset::percent(90, 90).extent(work.extent());
     assert_eq!(
         size,
         Extent {
@@ -163,4 +163,28 @@ fn windows_keep_their_share_of_another_monitor() {
     assert_eq!(extent(960, 520).carry(small, large), extent(1920, 1040));
     assert_eq!(extent(3456, 1872).carry(large, small), extent(1728, 936));
     assert_eq!(extent(5000, 100).carry(large, small), extent(1920, 50));
+}
+
+#[test]
+fn pixel_sizes_are_exact_but_never_larger_than_the_screen() {
+    let extent = |width, height| Extent { width, height };
+    let work = extent(1920, 1040);
+    let hd = Preset::pixels(1280, 720);
+    assert_eq!(hd.extent(work), extent(1280, 720));
+    assert_eq!(Preset::pixels(3840, 720).extent(work), extent(1920, 720));
+}
+
+#[test]
+fn switching_units_keeps_the_size_about_the_same() {
+    let work = Extent {
+        width: 1920,
+        height: 1040,
+    };
+    let half = Preset::percent(50, 100);
+    let pixels = half.converted(Unit::Pixels, work);
+    assert_eq!(pixels, Preset::pixels(960, 1040));
+    assert_eq!(pixels.converted(Unit::Percent, work), half);
+    assert_eq!(half.converted(Unit::Percent, work), half);
+    let tiny = Preset::pixels(200, 200).converted(Unit::Percent, work);
+    assert_eq!(tiny, Preset::percent(20, 20), "stays in range");
 }

@@ -8,7 +8,7 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::{prelude::*, *};
-use wenter_core::config::{MAX_PRESETS, PERCENT, Preset};
+use wenter_core::config::{MAX_PRESETS, Preset, Unit};
 
 use super::number_field::NumberField;
 use crate::store::Store;
@@ -63,8 +63,8 @@ impl PresetList {
 
     fn percent_input(
         id: usize,
-        value: u8,
-        side: fn(&mut Preset) -> &mut u8,
+        value: u16,
+        side: fn(&mut Preset) -> &mut u16,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (Entity<InputState>, Subscription) {
@@ -72,18 +72,19 @@ impl PresetList {
         let on_change = move |percent: u32, cx: &mut App| {
             let _ = list.update(cx, |this, cx| {
                 if let Some(row) = this.rows.iter_mut().find(|row| row.id == id) {
-                    *side(&mut row.preset) = percent as u8;
+                    *side(&mut row.preset) = percent as u16;
                     this.save(cx);
                 }
             });
         };
-        let range = u32::from(*PERCENT.start())..=u32::from(*PERCENT.end());
+        let range =
+            u32::from(*Unit::Percent.range().start())..=u32::from(*Unit::Percent.range().end());
         NumberField::state(value.into(), range, STEP, on_change, window, cx)
     }
 
     fn add(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.rows.len() < MAX_PRESETS {
-            self.push(Preset::new(50, 50), window, cx);
+            self.push(Preset::percent(50, 50), window, cx);
             self.save(cx);
         }
     }

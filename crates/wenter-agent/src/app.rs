@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use wenter_core::{
-    config::{self, Action, Config, NewWindowSize, Size, StoreError},
+    config::{self, Action, AppRule, Config, NewWindowSize, Size, StoreError},
     history::History,
     tap::{KeyEvent, TapDetector},
     text::Text,
@@ -153,12 +153,14 @@ impl App {
         let Some(target) = Target::foreground() else {
             return;
         };
-        if !self.reacts_to_triggers(target) || !target.responds() {
+        let rule = self.rule_for(target);
+        if rule.is_some_and(|rule| !rule.triggers) || !target.responds() {
             return;
         }
-        let (size, history) = (&self.config.size, &mut self.history);
+        let size = &self.config.size_for(rule);
+        let history = &mut self.history;
         let result = match action {
-            Action::Center => placement::center(target, size, history),
+            Action::Center => placement::center(target, size, history).map(drop),
             Action::Undo => placement::undo(target, history),
             Action::NextMonitor => placement::move_to_next_monitor(target, size, history),
         };
@@ -172,12 +174,12 @@ impl App {
         }
     }
 
-    fn reacts_to_triggers(&self, target: Target) -> bool {
-        self.config.apps.is_empty()
-            || target
-                .app()
-                .and_then(|app| self.config.app(&app))
-                .is_none_or(|rule| rule.triggers)
+    /// What was chosen for the app that a window belongs to.
+    fn rule_for(&self, target: Target) -> Option<&AppRule> {
+        if self.config.apps.is_empty() {
+            return None;
+        }
+        self.config.app(&target.app()?)
     }
 
     fn on_foreground(&mut self, target: Target) {
@@ -195,17 +197,15 @@ impl App {
             None => Vec::new(),
         };
         for target in ready {
-            let excluded = target
-                .app()
-                .and_then(|app| self.config.app(&app))
-                .is_some_and(|rule| !rule.new_windows);
-            if excluded {
+            let rule = self.rule_for(target);
+            if rule.is_some_and(|rule| !rule.new_windows) {
                 continue;
             }
             let keep = settings.size == NewWindowSize::Keep || target.is_dialog();
+            let size = self.config.size_for(rule);
             let size = Size {
-                resize: self.config.size.resize && !keep,
-                ..self.config.size.clone()
+                resize: size.resize && !keep,
+                ..size
             };
             // Nobody asked for this window, so a failure is no news.
             let _ = placement::center(target, &size, &mut self.history);
@@ -249,7 +249,7 @@ impl App {
             self.sync_startup_task();
         }
         // Looks change often while someone tries out colors.
-        if new.size != old.size {
+        if new.size != old.size || new.apps != old.apps {
             self.history.restart_presets();
         }
         if new.tap != old.tap {

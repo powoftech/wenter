@@ -2,8 +2,9 @@ use std::{fs, path::PathBuf};
 
 use wenter_core::{
     config::{
-        self, AccentChoice, AccentPreset, Action, AppName, AppRule, Appearance, Config, ModeChoice,
-        NewWindowSize, NewWindows, Preset, Rgb, SidebarState, StoreError, TapKey,
+        self, AccentChoice, AccentPreset, Action, AppLocation, AppName, AppRule, Appearance,
+        Config, ModeChoice, NewWindowSize, NewWindows, Preset, Rgb, SidebarState, StoreError,
+        TapKey,
     },
     shortcut::{Shortcut, ShortcutError},
     text::LanguageChoice,
@@ -56,13 +57,7 @@ fn out_of_range_values_are_clamped() {
     );
     let loaded = config::load(&file.0).unwrap();
     assert_eq!((loaded.tap.presses, loaded.tap.timeout_ms), (4, 300));
-    assert_eq!(
-        loaded.size.presets,
-        [Preset {
-            width: 20,
-            height: 100
-        }]
-    );
+    assert_eq!(loaded.size.presets, [Preset::percent(20, 100)]);
 }
 
 #[test]
@@ -71,7 +66,7 @@ fn empty_and_overlong_preset_lists_are_fixed() {
     assert_eq!(config::load(&empty.0).unwrap(), Config::default());
 
     let mut long = Config::default();
-    long.size.presets = vec![Preset::new(50, 50); 20];
+    long.size.presets = vec![Preset::percent(50, 50); 20];
     assert_eq!(long.normalized().size.presets.len(), config::MAX_PRESETS);
 }
 
@@ -96,7 +91,7 @@ fn saves_and_reloads() {
     let file = TempFile::new("round-trip");
     let mut changed = Config::default();
     changed.shortcut.keys = "Win+Shift+F5".parse().unwrap();
-    changed.size.presets = vec![Preset::new(80, 70)];
+    changed.size.presets = vec![Preset::percent(80, 70)];
     config::save(&file.0, &Config::default()).unwrap();
     config::save(&file.0, &changed).unwrap();
     assert_eq!(config::load(&file.0).unwrap(), changed);
@@ -202,7 +197,7 @@ fn settings_from_0_1_0_load_as_they_are() {
     let loaded = config::load(&file.0).unwrap();
     assert_eq!(loaded.tap.presses, 2);
     assert_eq!(loaded.shortcut.keys.to_string(), "Ctrl+F5");
-    assert_eq!(loaded.size.presets, [Preset::new(80, 70)]);
+    assert_eq!(loaded.size.presets, [Preset::percent(80, 70)]);
     let new = Config::default();
     assert_eq!(loaded.undo, new.undo);
     assert_eq!(loaded.next_monitor, new.next_monitor);
@@ -265,9 +260,103 @@ fn app_rules_load_save_and_match_like_windows() {
 fn the_app_list_has_a_limit() {
     let config = Config {
         apps: (0..500)
-            .map(|n| AppRule::new(AppName::new(&format!("{n}.exe"))))
+            .map(|n| AppRule::new(AppName::new(&format!("{n}.exe")), None))
             .collect(),
         ..Config::default()
     };
     assert_eq!(config.normalized().apps.len(), config::MAX_APPS);
+}
+
+#[test]
+fn sizes_in_pixels_and_percent_share_a_list() {
+    let file = TempFile::with(
+        "units",
+        "[size]\npresets = [{ width = 90, height = 1000 }, { width = 1280, height = 720, unit = \"px\" }, \
+         { width = 10, height = 60000, unit = \"px\" }]\n",
+    );
+    let loaded = config::load(&file.0).unwrap();
+    let expected = [
+        Preset::percent(90, 100),
+        Preset::pixels(1280, 720),
+        Preset::pixels(200, 8000),
+    ];
+    assert_eq!(loaded.size.presets, expected);
+    config::save(&file.0, &loaded).unwrap();
+    assert_eq!(config::load(&file.0).unwrap(), loaded);
+    assert_eq!(
+        fs::read_to_string(&file.0).unwrap().matches("unit").count(),
+        2,
+        "percent stays as older versions wrote it"
+    );
+}
+
+#[test]
+fn sizes_are_written_short() {
+    let written = [
+        Preset::percent(75, 75),
+        Preset::percent(75, 60),
+        Preset::pixels(1280, 720),
+        Preset::pixels(800, 800),
+    ]
+    .map(|preset| preset.to_string());
+    assert_eq!(written, ["75%", "75 × 60%", "1280 × 720", "800 × 800"]);
+}
+
+#[test]
+fn apps_can_have_their_own_sizes() {
+    let file = TempFile::with(
+        "app-sizes",
+        "[size]\nresize = false\nforce_non_resizable = true\n\
+         [[apps]]\nname = \"shared.exe\"\n\
+         [[apps]]\nname = \"keep.exe\"\nsize = \"keep\"\n\
+         [[apps]]\nname = \"own.exe\"\nsize = \"own\"\npresets = [{ width = 1, height = 50 }]\n\
+         [[apps]]\nname = \"none.exe\"\nsize = \"own\"\n",
+    );
+    let mut config = config::load(&file.0).unwrap();
+    let size = |config: &Config, name| config.size_for(config.app(&AppName::new(name)));
+    assert_eq!(size(&config, "other.exe"), config.size);
+    assert_eq!(size(&config, "shared.exe"), config.size);
+    let own = size(&config, "own.exe");
+    assert!(own.resize && own.force_non_resizable);
+    assert_eq!(own.presets, [Preset::percent(20, 50)]);
+    assert_eq!(
+        size(&config, "none.exe").presets,
+        Config::default().size.presets
+    );
+    config.size.resize = true;
+    assert!(!size(&config, "keep.exe").resize);
+}
+
+#[test]
+fn only_places_on_this_pc_are_looked_up() {
+    for good in [r"C:\Program Files\App\app.exe", r"d:\ứng dụng.exe"] {
+        assert!(AppLocation::program(good).is_some(), "{good}");
+    }
+    for bad in [
+        "",
+        "app.exe",
+        r"\\server\share\app.exe",
+        r"\\?\C:\app.exe",
+        "C:app.exe",
+        r"C:\",
+        "//server/share",
+        "C:\\a\u{0}b",
+        r"shell:Downloads",
+        "https://example.com",
+    ] {
+        assert!(AppLocation::program(bad).is_none(), "{bad}");
+    }
+    assert!(AppLocation::store_app("Microsoft.Paint_8wekyb3d8bbwe!App").is_some());
+    for bad in ["", "Paint", r"..\x!App", r"\\server\x!App"] {
+        assert!(AppLocation::store_app(bad).is_none(), "{bad}");
+    }
+
+    let file = TempFile::with(
+        "location",
+        "[[apps]]\nname = \"a.exe\"\nlocation = '\\\\server\\share\\a.exe'\n\
+         [[apps]]\nname = \"b.exe\"\nlocation = 'C:\\b.exe'\n",
+    );
+    let apps = config::load(&file.0).unwrap().apps;
+    assert_eq!(apps[0].location, None, "the rule stays");
+    assert_eq!(apps[1].location, AppLocation::program(r"C:\b.exe"));
 }

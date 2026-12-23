@@ -1,7 +1,5 @@
 //! Window placement maths, in physical pixels.
 
-use crate::config::Preset;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Rect {
     pub left: i32,
@@ -81,16 +79,6 @@ impl Rect {
         ]
         .iter()
         .all(|difference| difference.abs() <= tolerance)
-    }
-}
-
-impl Extent {
-    pub fn scale(self, preset: Preset) -> Self {
-        let percent = |length: i32, share: u8| (length * i32::from(share) + 50) / 100;
-        Self {
-            width: percent(self.width, preset.width),
-            height: percent(self.height, preset.height),
-        }
     }
 }
 
