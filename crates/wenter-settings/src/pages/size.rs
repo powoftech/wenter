@@ -14,6 +14,7 @@ pub fn page(text: &'static SizeText, presets: &Entity<PresetList>, cx: &App) -> 
                 .row(switch(
                     text.resize,
                     Some(text.resize_detail),
+                    false,
                     |config| config.size.resize,
                     |config, on| config.size.resize = on,
                     cx,
@@ -21,6 +22,7 @@ pub fn page(text: &'static SizeText, presets: &Entity<PresetList>, cx: &App) -> 
                 .row(switch(
                     text.fixed_size,
                     Some(text.fixed_size_detail),
+                    false,
                     |config| config.size.force_non_resizable,
                     |config, on| config.size.force_non_resizable = on,
                     cx,

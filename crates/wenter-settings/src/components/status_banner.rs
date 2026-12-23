@@ -29,6 +29,9 @@ impl Notice {
             Some(Problem::Unreadable) => {
                 Some(notice(banner.unreadable, banner.unreadable_detail.into()))
             }
+            Some(Problem::NotReloaded) => {
+                Some(notice(banner.unreadable, banner.not_reloaded_detail.into()))
+            }
             Some(Problem::NotSaved(reason)) => Some(notice(banner.not_saved, reason.clone())),
             Some(Problem::AgentNotStarted) => {
                 Some(notice(banner.not_started, text.reinstall.into()))

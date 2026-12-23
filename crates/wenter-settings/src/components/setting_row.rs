@@ -6,7 +6,7 @@ use gpui_kit::{prelude::*, *};
 /// GPUI Kit's own row leaves the description out of the accessibility tree.
 #[derive(IntoElement)]
 pub struct SettingRow {
-    title: &'static str,
+    title: SharedString,
     detail: Option<&'static str>,
     control: AnyElement,
     stacked: bool,
@@ -14,12 +14,12 @@ pub struct SettingRow {
 
 impl SettingRow {
     pub fn new(
-        title: &'static str,
+        title: impl Into<SharedString>,
         detail: Option<&'static str>,
         control: impl IntoElement,
     ) -> Self {
         Self {
-            title,
+            title: title.into(),
             detail,
             control: control.into_any_element(),
             stacked: false,
@@ -38,7 +38,7 @@ impl RenderOnce for SettingRow {
         let texts = v_flex()
             .min_w_0()
             .text_sm()
-            .child(Label::new(self.title))
+            .child(Label::new(self.title.clone()))
             .when_some(self.detail, |this, detail| {
                 this.child(Label::new(detail).text_color(cx.theme().muted_foreground))
             });

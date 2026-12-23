@@ -34,7 +34,8 @@ function Show-Tree($element, [int]$depth) {
 
 $folder = Join-Path $env:TEMP "wenter-a11y-$PID"
 [void](New-Item -ItemType Directory "$folder\wenter")
-"[general]`nlanguage = `"$Language`"" | Set-Content "$folder\wenter\config.toml" -Encoding ascii
+# Two actions share their keys, which shows a message.
+"[general]`nlanguage = `"$Language`"`n[undo]`nkeys = `"Ctrl+Alt+C`"`n[[apps]]`nname = `"game.exe`"" | Set-Content "$folder\wenter\config.toml" -Encoding ascii
 $realAppData = $env:APPDATA
 $env:APPDATA = $folder
 try { $process = Start-Process $Exe --settings -PassThru } finally { $env:APPDATA = $realAppData }
@@ -51,13 +52,17 @@ try {
     Start-Sleep -Seconds 1
     $type = [Windows.Automation.AutomationElement]::ControlTypeProperty
     $isPage = New-Object Windows.Automation.PropertyCondition $type, ([Windows.Automation.ControlType]::TreeItem)
-    foreach ($page in 0..3) {
+    foreach ($page in 0..5) {
         $item = $window.FindAll('Descendants', $isPage)[$page]
         $item.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
         Start-Sleep -Milliseconds 700
         "--- page $($page + 1)"
         Show-Tree $window 0
-        if ($page -eq 2) {
+        if ($page -eq 0) {
+            $isStatus = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::LiveSettingProperty), ([Windows.Automation.AutomationLiveSetting]::Assertive)
+            if ($window.FindAll('Descendants', $isStatus).Count -ne 2) { throw 'Shared keys are not reported for both actions.' }
+        }
+        if ($page -eq 4) {
             '--- custom color'
             $isButton = New-Object Windows.Automation.PropertyCondition $type, ([Windows.Automation.ControlType]::Button)
             $buttons = $window.FindAll('Descendants', $isButton)
@@ -67,7 +72,7 @@ try {
             if ($window.FindAll('Descendants', $isSlider).Count -ne 3) { throw 'The color sliders did not open.' }
             Show-Tree $window 0
         }
-        if ($page -eq 3) {
+        if ($page -eq 5) {
             '--- restore defaults'
             $isButton = New-Object Windows.Automation.PropertyCondition $type, ([Windows.Automation.ControlType]::Button)
             $buttons = $window.FindAll('Descendants', $isButton)

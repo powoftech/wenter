@@ -5,18 +5,23 @@ use gpui_kit::*;
 /// The button of a menu or popover, which a screen reader can press too.
 ///
 /// GPUI Kit opens those by mouse and keyboard only.
-pub fn popup_button(id: &'static str, window: &mut Window, cx: &mut App) -> Button {
-    let focus = window
-        .use_keyed_state(id, cx, |_, cx| cx.focus_handle())
-        .read(cx)
-        .clone();
+pub fn popup_button(id: &'static str, focus: &FocusHandle) -> Button {
+    let button_focus = focus.clone();
     Button::new(id)
-        .track_focus(&focus)
+        .track_focus(focus)
         .on_click(move |event, window, cx| {
             // The mouse has opened it by now, and Enter never gets here.
             if let ClickEvent::Keyboard(_) = event {
-                window.focus(&focus, cx);
+                window.focus(&button_focus, cx);
                 window.dispatch_action(Box::new(Confirm { secondary: false }), cx);
             }
         })
+}
+
+/// Focus for a control that keeps no state of its own.
+pub fn keyed_focus(id: &'static str, window: &mut Window, cx: &mut App) -> FocusHandle {
+    window
+        .use_keyed_state(id, cx, |_, cx| cx.focus_handle())
+        .read(cx)
+        .clone()
 }

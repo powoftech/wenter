@@ -24,6 +24,7 @@ pub fn page(text: &'static GeneralText, cx: &App) -> Page {
                 .row(switch(
                     text.start_at_login,
                     Some(text.start_at_login_detail),
+                    false,
                     |config| config.general.start_at_login,
                     |config, on| config.general.start_at_login = on,
                     cx,
@@ -31,6 +32,7 @@ pub fn page(text: &'static GeneralText, cx: &App) -> Page {
                 .row(switch(
                     text.open_settings_on_start,
                     Some(text.open_settings_on_start_detail),
+                    false,
                     |config| config.general.open_settings_on_start,
                     |config, on| config.general.open_settings_on_start = on,
                     cx,

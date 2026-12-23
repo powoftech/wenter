@@ -10,6 +10,7 @@ use gpui_kit::component::{
 use gpui_kit::{prelude::*, *};
 use wenter_core::config::SidebarState;
 
+use super::popup_button::keyed_focus;
 use crate::{pages::PageId, store::Store, theme};
 
 const WIDTH: Pixels = px(260.);
@@ -47,10 +48,7 @@ impl RenderOnce for Navigation {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         // Kept here, because the sidebar's own ids change as it slides and the
         // button would lose focus.
-        let focus = window
-            .use_keyed_state("toggle-focus", cx, |_, cx| cx.focus_handle())
-            .read(cx)
-            .clone();
+        let focus = keyed_focus("toggle-focus", window, cx);
         let text = Store::text(cx);
         let collapsed = Store::config(cx).appearance.sidebar == SidebarState::Collapsed;
         let (icon, name, next) = if collapsed {

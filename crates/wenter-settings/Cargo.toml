@@ -7,11 +7,13 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+async-channel.workspace = true
 gpui-kit.workspace = true
 raw-window-handle.workspace = true
 rust-i18n.workspace = true
 wenter-core.workspace = true
 wenter-process.workspace = true
+wenter-windows.workspace = true
 windows-registry.workspace = true
 
 [dependencies.windows-sys]

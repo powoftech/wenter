@@ -1,7 +1,11 @@
 //! The settings being edited. Every change is saved straight away, and the
 //! agent picks it up from the file.
 
-use std::{path::PathBuf, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    thread,
+    time::Duration,
+};
 
 use gpui_kit::{prelude::*, *};
 use wenter_core::{
@@ -10,9 +14,12 @@ use wenter_core::{
 };
 
 use wenter_process::agent;
+use wenter_windows::FolderWatch;
 
 use crate::theme;
 
+/// Editors often save in several steps. Wait for them to finish.
+const FILE_SETTLE: Duration = Duration::from_millis(100);
 const STATUS_INTERVAL: Duration = Duration::from_secs(2);
 
 pub struct Store {
@@ -25,6 +32,7 @@ pub struct Store {
     problem: Option<Problem>,
     agent_running: bool,
     _status_task: Task<()>,
+    _file_task: Task<()>,
 }
 
 /// Something worth telling the user about the settings file.
@@ -32,6 +40,9 @@ pub struct Store {
 pub enum Problem {
     /// The file has a mistake, so defaults are showing instead.
     Unreadable,
+    /// Someone edited the file and made a mistake. The settings from before
+    /// are still in use.
+    NotReloaded,
     NotSaved(SharedString),
     AgentNotStarted,
 }
@@ -40,10 +51,10 @@ struct GlobalStore(Entity<Store>);
 
 impl Global for GlobalStore {}
 
-/// Every setting went back to its default.
-pub struct Restored;
+/// Every setting may have changed, and not by an edit in this window.
+pub struct Replaced;
 
-impl EventEmitter<Restored> for Store {}
+impl EventEmitter<Replaced> for Store {}
 
 impl Store {
     pub fn install(path: PathBuf, cx: &mut App) {
@@ -98,7 +109,34 @@ impl Store {
         Self::global(cx).update(cx, |store, cx| {
             store.accent_preview = None;
             store.replace(Config::default(), cx);
-            cx.emit(Restored);
+            cx.emit(Replaced);
+        });
+        theme::refresh(cx);
+    }
+
+    /// Takes over what someone else wrote to the file. Reading back what this
+    /// window saved changes nothing.
+    pub fn reload(cx: &mut App) {
+        Self::global(cx).update(cx, |store, cx| {
+            // The file is out of date, and trying to save it raises an event too.
+            if let Some(Problem::NotSaved(_)) = store.problem {
+                return;
+            }
+            let problem = match config::load(&store.path) {
+                Ok(config) => {
+                    if config != store.config {
+                        store.accent_preview = None;
+                        store.adopt(config, cx);
+                        cx.emit(Replaced);
+                    }
+                    None
+                }
+                Err(_) => Some(Problem::NotReloaded),
+            };
+            if store.problem != Some(Problem::AgentNotStarted) && store.problem != problem {
+                store.problem = problem;
+                cx.notify();
+            }
         });
         theme::refresh(cx);
     }
@@ -112,6 +150,7 @@ impl Store {
             text: apply_language(config.general.language.language()),
             config,
             accent_preview: None,
+            _file_task: watch_file(&path, cx),
             path,
             problem,
             agent_running: agent_is_running(),
@@ -149,11 +188,15 @@ impl Store {
     }
 
     fn replace(&mut self, config: Config, cx: &mut Context<Self>) {
+        self.adopt(config, cx);
+        self.save();
+    }
+
+    fn adopt(&mut self, config: Config, cx: &mut Context<Self>) {
         if config.general.language != self.config.general.language {
             self.text = apply_language(config.general.language.language());
         }
         self.config = config;
-        self.save();
         cx.notify();
     }
 
@@ -178,6 +221,32 @@ impl Store {
 /// Tests must not depend on what runs on this PC.
 fn agent_is_running() -> bool {
     cfg!(test) || agent::is_running()
+}
+
+/// Reloads the settings when the file changes, until the store is gone.
+fn watch_file(path: &Path, cx: &App) -> Task<()> {
+    let (changed, changes) = async_channel::bounded(1);
+    // Tests must not depend on when Windows reports a change.
+    if let Some(folder) = path.parent().filter(|_| !cfg!(test)).map(Path::to_owned) {
+        thread::spawn(move || {
+            let Ok(watch) = FolderWatch::new(&folder) else {
+                return;
+            };
+            while watch.wait().is_ok() {
+                // A full channel means that a reload is due anyway.
+                if let Err(async_channel::TrySendError::Closed(())) = changed.try_send(()) {
+                    return;
+                }
+            }
+        });
+    }
+    cx.spawn(async move |cx| {
+        while changes.recv().await.is_ok() {
+            cx.background_executor().timer(FILE_SETTLE).await;
+            let _ = changes.try_recv();
+            cx.update(Store::reload);
+        }
+    })
 }
 
 /// Sets the language of GPUI Kit's own texts too.

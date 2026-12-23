@@ -1,13 +1,15 @@
 pub mod appearance;
+pub mod apps;
 pub mod general;
+pub mod new_windows;
 pub mod size;
 pub mod triggers;
 
-use gpui_kit::App;
+use gpui_kit::{App, SharedString};
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::switch::Switch;
+use gpui_kit::component::{Disableable, switch::Switch};
 use wenter_core::{config::Config, text::Text};
 
 use crate::{
@@ -19,17 +21,28 @@ use crate::{
 pub enum PageId {
     Triggers,
     Size,
+    NewWindows,
+    Apps,
     Appearance,
     General,
 }
 
 impl PageId {
-    pub const ALL: [Self; 4] = [Self::Triggers, Self::Size, Self::Appearance, Self::General];
+    pub const ALL: [Self; 6] = [
+        Self::Triggers,
+        Self::Size,
+        Self::NewWindows,
+        Self::Apps,
+        Self::Appearance,
+        Self::General,
+    ];
 
     pub fn title(self, text: &'static Text) -> &'static str {
         match self {
             Self::Triggers => text.triggers.title,
             Self::Size => text.size.title,
+            Self::NewWindows => text.new_windows.title,
+            Self::Apps => text.apps.title,
             Self::Appearance => text.appearance.title,
             Self::General => text.general.title,
         }
@@ -39,6 +52,8 @@ impl PageId {
         match self {
             Self::Triggers => IconName::Keyboard,
             Self::Size => IconName::Maximize,
+            Self::NewWindows => IconName::AppWindow,
+            Self::Apps => IconName::LayoutGrid,
             Self::Appearance => IconName::Palette,
             Self::General => IconName::Settings,
         }
@@ -49,13 +64,28 @@ impl PageId {
 fn switch(
     title: &'static str,
     detail: Option<&'static str>,
+    disabled: bool,
     get: fn(&Config) -> bool,
     set: fn(&mut Config, bool),
     cx: &App,
 ) -> SettingRow {
+    named_switch(title, title, detail, disabled, get, set, cx)
+}
+
+/// A switch that a screen reader calls `name`, for titles that repeat.
+fn named_switch(
+    name: impl Into<SharedString>,
+    title: &'static str,
+    detail: Option<&'static str>,
+    disabled: bool,
+    get: impl Fn(&Config) -> bool,
+    set: impl Fn(&mut Config, bool) + 'static,
+    cx: &App,
+) -> SettingRow {
     let control = Switch::new("switch")
-        .accessibility_label(title)
+        .accessibility_label(name)
         .checked(get(Store::config(cx)))
+        .disabled(disabled)
         .on_click(move |on, _, cx| Store::edit(cx, |config| set(config, *on)));
     SettingRow::new(title, detail, control)
 }

@@ -7,7 +7,7 @@ mod vi;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    config::{AccentPreset, ModeChoice, StoreError, TapKey},
+    config::{AccentPreset, Action, AppName, ModeChoice, NewWindowSize, StoreError, TapKey},
     shortcut::{Shortcut, ShortcutError},
 };
 
@@ -43,6 +43,8 @@ pub struct Text {
     pub banner: BannerText,
     pub triggers: TriggersText,
     pub size: SizeText,
+    pub new_windows: NewWindowsText,
+    pub apps: AppsText,
     pub appearance: AppearanceText,
     pub general: GeneralText,
 }
@@ -81,6 +83,8 @@ pub struct WindowText {
 pub struct BannerText {
     pub unreadable: &'static str,
     pub unreadable_detail: &'static str,
+    /// Instead of that, when a mistake was made while settings are open.
+    pub not_reloaded_detail: &'static str,
     pub not_saved: &'static str,
     pub not_started: &'static str,
     pub not_running: &'static str,
@@ -97,13 +101,16 @@ pub struct TriggersText {
     pub taps: &'static str,
     pub time_limit: &'static str,
     pub time_limit_detail: &'static str,
-    pub shortcut: &'static str,
+    pub action: fn(Action) -> &'static str,
+    pub action_detail: fn(Action) -> Option<&'static str>,
     pub shortcut_keys: &'static str,
     pub shortcut_keys_detail: &'static str,
     /// What a screen reader calls the button that shows the shortcut.
-    pub shortcut_button: fn(Shortcut) -> String,
+    pub shortcut_button: fn(Action, Shortcut) -> String,
     pub recording: &'static str,
     pub shortcut_error: fn(&ShortcutError) -> String,
+    /// The action that already has the keys.
+    pub shortcut_shared: fn(Action) -> String,
 }
 
 pub struct SizeText {
@@ -121,6 +128,28 @@ pub struct SizeText {
     pub preset_height: fn(usize) -> String,
     pub add: &'static str,
     pub remove: fn(usize) -> String,
+}
+
+pub struct NewWindowsText {
+    pub title: &'static str,
+    pub center: &'static str,
+    pub center_detail: &'static str,
+    pub size: &'static str,
+    pub size_name: fn(NewWindowSize) -> &'static str,
+    pub dialogs: &'static str,
+    pub dialogs_detail: &'static str,
+}
+
+pub struct AppsText {
+    pub title: &'static str,
+    pub intro: &'static str,
+    pub intro_detail: &'static str,
+    pub add: &'static str,
+    /// Instead of the list of open apps.
+    pub none_open: &'static str,
+    pub new_windows: &'static str,
+    pub triggers: &'static str,
+    pub remove: fn(&AppName) -> String,
 }
 
 pub struct AppearanceText {

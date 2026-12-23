@@ -36,6 +36,7 @@ pub static TEXT: Text = Text {
     banner: BannerText {
         unreadable: "Your settings file has a mistake",
         unreadable_detail: "Defaults are shown. Changing anything here replaces the file.",
+        not_reloaded_detail: "Your last settings are still in use. Changing anything here replaces the file.",
         not_saved: "Changes not saved",
         not_started: "Couldn’t start Wenter",
         not_running: "Wenter isn’t running",
@@ -58,15 +59,35 @@ pub static TEXT: Text = Text {
         taps: "Taps",
         time_limit: "Time limit",
         time_limit_detail: "Milliseconds to finish all the taps.",
-        shortcut: "Center with a shortcut",
+        action: |action| match action {
+            Action::Center => "Center with a shortcut",
+            Action::Undo => "Undo with a shortcut",
+            Action::NextMonitor => "Move to the next monitor",
+        },
+        action_detail: |action| match action {
+            Action::Center => None,
+            Action::Undo => Some("Puts a window back where it was before Wenter moved it."),
+            Action::NextMonitor => Some("Needs two or more monitors."),
+        },
         shortcut_keys: "Keys",
         shortcut_keys_detail: "Click, then press the new shortcut.",
-        shortcut_button: |keys| format!("Shortcut, {keys}"),
+        shortcut_button: |action, keys| {
+            let name = match action {
+                Action::Center => "Center",
+                Action::Undo => "Undo",
+                Action::NextMonitor => "Next monitor",
+            };
+            format!("{name}, {keys}")
+        },
         recording: "Press a shortcut…",
         shortcut_error: |error| match error {
             ShortcutError::MissingModifier => "Add Ctrl, Alt or Win.".to_owned(),
             ShortcutError::MissingKey => "Add a letter, number or function key.".to_owned(),
             ShortcutError::UnsupportedKey(key) => format!("“{key}” can’t be used in a shortcut."),
+        },
+        shortcut_shared: |other| {
+            let other = (TEXT.triggers.action)(other);
+            format!("Already used for “{other}”.")
         },
     },
     size: SizeText {
@@ -84,6 +105,28 @@ pub static TEXT: Text = Text {
         preset_height: |position| format!("Size {position} height"),
         add: "Add size",
         remove: |position| format!("Remove size {position}"),
+    },
+    new_windows: NewWindowsText {
+        title: "New windows",
+        center: "Center new windows",
+        center_detail: "Windows move to the center as they open.",
+        size: "Size",
+        size_name: |size| match size {
+            NewWindowSize::Keep => "Keep as is",
+            NewWindowSize::First => "Size 1",
+        },
+        dialogs: "Include dialogs",
+        dialogs_detail: "Such as Open and Save. They always keep their size.",
+    },
+    apps: AppsText {
+        title: "Apps",
+        intro: "Exceptions",
+        intro_detail: "Choose what Wenter does in some apps. All others follow the other pages.",
+        add: "Add app",
+        none_open: "No other apps are open",
+        new_windows: "Center new windows",
+        triggers: "Key taps and shortcuts",
+        remove: |app| format!("Remove {app}"),
     },
     appearance: AppearanceText {
         title: "Appearance",
@@ -134,7 +177,7 @@ pub static TEXT: Text = Text {
         restore_detail: "Resets every setting in Wenter.",
         restore_button: "Restore…",
         restore_question: "Restore default settings?",
-        restore_warning: "Triggers, sizes, appearance, language and start options go back to their defaults. You can’t undo this.",
+        restore_warning: "Triggers, sizes, new windows, apps, appearance, language and start options go back to their defaults. You can’t undo this.",
         restore_confirm: "Restore",
         restore_cancel: "Cancel",
     },

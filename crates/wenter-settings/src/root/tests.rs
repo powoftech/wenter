@@ -5,7 +5,9 @@ use gpui_kit::{
     WindowBounds, WindowOptions, px, size, test::TestWindowExt,
 };
 use wenter_core::{
-    config::{self, AccentChoice, AccentPreset, Config, Preset, SidebarState},
+    config::{
+        self, AccentChoice, AccentPreset, Action, AppName, AppRule, Config, Preset, SidebarState,
+    },
     text::LanguageChoice,
 };
 
@@ -17,6 +19,9 @@ use crate::{
     pages::PageId,
     store::{Problem, Store},
 };
+
+/// The button that shows how to center a window.
+const RECORD_CENTER: (&str, usize) = ("record-shortcut", Action::Center as usize);
 
 /// A headless window whose changes are saved to a temporary folder.
 struct Harness {
@@ -73,7 +78,7 @@ async fn recording_a_shortcut_saves_it(cx: &mut TestAppContext) {
     let harness = Harness::open_settings("shortcut", cx).await;
     cx.update_window(harness.window, |_, window, cx| {
         window.render_frame(cx);
-        window.click("record-shortcut", cx);
+        window.click(RECORD_CENTER, cx);
         window.press("shift-k", cx);
         assert_eq!(harness.saved(), Config::default(), "needs Ctrl, Alt or Win");
         window.press("ctrl-shift-k", cx);
@@ -87,7 +92,7 @@ async fn escape_cancels_recording(cx: &mut TestAppContext) {
     let harness = Harness::open_settings("escape", cx).await;
     cx.update_window(harness.window, |_, window, cx| {
         window.render_frame(cx);
-        window.click("record-shortcut", cx);
+        window.click(RECORD_CENTER, cx);
         window.press("escape", cx);
         window.press("ctrl-shift-k", cx);
     })
@@ -138,7 +143,7 @@ async fn tab_leaves_recording(cx: &mut TestAppContext) {
     let harness = Harness::open_settings("tab", cx).await;
     cx.update_window(harness.window, |_, window, cx| {
         window.render_frame(cx);
-        window.click("record-shortcut", cx);
+        window.click(RECORD_CENTER, cx);
         window.press("tab", cx);
         window.press("ctrl-shift-k", cx);
     })
@@ -151,7 +156,7 @@ async fn escape_keeps_focus_on_the_shortcut(cx: &mut TestAppContext) {
     let harness = Harness::open_settings("escape-focus", cx).await;
     cx.update_window(harness.window, |_, window, cx| {
         window.render_frame(cx);
-        window.click("record-shortcut", cx);
+        window.click(RECORD_CENTER, cx);
         window.press("escape", cx);
         window.press("enter", cx);
         window.press("ctrl-shift-k", cx);
@@ -169,8 +174,9 @@ async fn changing_the_language_changes_the_text(cx: &mut TestAppContext) {
             window.render_frame(cx);
             assert!(std::ptr::eq(Store::text(cx), choice.language().text()));
             let keys = Config::default().shortcut.keys;
-            let button = window.find("record-shortcut");
-            let expected = (choice.language().text().triggers.shortcut_button)(keys);
+            let button = window.find(RECORD_CENTER);
+            let expected =
+                (choice.language().text().triggers.shortcut_button)(Action::Center, keys);
             assert_eq!(button.label(), Some(expected.as_str()));
         }
     })
@@ -184,7 +190,7 @@ async fn tab_reaches_every_control(cx: &mut TestAppContext) {
         window.render_frame(cx);
         // The sidebar button, the page list, two switches, the key, two numbers and the shortcut.
         let mut presses = 0;
-        while window.find("record-shortcut").focused() != Some(true) {
+        while window.find(RECORD_CENTER).focused() != Some(true) {
             window.press("tab", cx);
             window.render_frame(cx);
             presses += 1;
@@ -235,7 +241,7 @@ async fn pages_open_with_and_without_names(cx: &mut TestAppContext) {
             );
             window.click(page_item(PageId::Triggers), cx);
             window.render_frame(cx);
-            assert!(window.try_find("record-shortcut").is_some(), "{sidebar:?}");
+            assert!(window.try_find(RECORD_CENTER).is_some(), "{sidebar:?}");
         }
     })
     .unwrap();
@@ -371,4 +377,125 @@ async fn a_custom_accent_needs_a_valid_code(cx: &mut TestAppContext) {
         panic!("the lightness slider saves a custom color");
     };
     assert_ne!(color.to_string(), "#123456");
+}
+
+#[gpui_kit::test]
+async fn keys_of_another_action_are_refused(cx: &mut TestAppContext) {
+    let harness = Harness::open_settings("shared", cx).await;
+    let undo = ("record-shortcut", Action::Undo as usize);
+    cx.update_window(harness.window, |_, window, cx| {
+        window.render_frame(cx);
+        window.click(undo, cx);
+        window.press("ctrl-alt-c", cx);
+        assert_eq!(harness.saved(), Config::default());
+        window.press("ctrl-alt-u", cx);
+        assert_eq!(harness.saved().undo.keys.to_string(), "Ctrl+Alt+U");
+        // Free once nothing uses them.
+        Store::edit(cx, |config| config.shortcut.enabled = false);
+        window.render_frame(cx);
+        window.click(undo, cx);
+        window.press("ctrl-alt-c", cx);
+        assert_eq!(harness.saved().undo.keys.to_string(), "Ctrl+Alt+C");
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+async fn edits_made_elsewhere_are_kept(cx: &mut TestAppContext) {
+    let harness = Harness::open_settings("reload", cx).await;
+    let file = harness.folder.join("config.toml");
+    cx.update_window(harness.window, |_, _, cx| {
+        Store::edit(cx, |config| config.tap.presses = 2);
+        let mut edited = harness.saved();
+        edited.size.presets = vec![Preset::new(40, 40)];
+        config::save(&file, &edited).unwrap();
+        Store::reload(cx);
+        assert_eq!(Store::config(cx), &edited);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    // The size list writes what it shows.
+    cx.update_window(harness.window, |_, window, cx| {
+        window.render_frame(cx);
+        window.click(page_item(PageId::Size), cx);
+        window.render_frame(cx);
+        window.click("add-preset", cx);
+    })
+    .unwrap();
+    let saved = harness.saved();
+    assert_eq!(saved.size.presets, [40, 50].map(|p| Preset::new(p, p)));
+    assert_eq!(saved.tap.presses, 2);
+}
+
+#[gpui_kit::test]
+async fn a_mistake_made_elsewhere_keeps_the_settings(cx: &mut TestAppContext) {
+    let harness = Harness::open_settings("reload-broken", cx).await;
+    let file = harness.folder.join("config.toml");
+    cx.update_window(harness.window, |_, _, cx| {
+        let problem = |cx: &gpui_kit::App| Store::global(cx).read(cx).problem().cloned();
+        Store::edit(cx, |config| config.tap.presses = 2);
+        let good = std::fs::read_to_string(&file).unwrap();
+        std::fs::write(&file, "[tap").unwrap();
+        Store::reload(cx);
+        assert_eq!(problem(cx), Some(Problem::NotReloaded));
+        assert_eq!(Store::config(cx).tap.presses, 2);
+        std::fs::write(&file, good).unwrap();
+        Store::reload(cx);
+        assert_eq!(problem(cx), None);
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+async fn apps_can_be_changed_and_removed(cx: &mut TestAppContext) {
+    let harness = Harness::open_settings("apps", cx).await;
+    cx.update_window(harness.window, |_, window, cx| {
+        Store::edit(cx, |config| {
+            config.apps = ["a.exe", "b.exe"]
+                .map(|name| AppRule::new(AppName::new(name)))
+                .to_vec();
+        });
+        window.render_frame(cx);
+        window.click(page_item(PageId::Apps), cx);
+        window.render_frame(cx);
+        window
+            .within(("group", 1_usize))
+            .within(("item", 1_usize))
+            .click("switch", cx);
+        window
+            .within(("group", 2_usize))
+            .within(("item", 2_usize))
+            .click("switch", cx);
+        let rules: Vec<_> = harness
+            .saved()
+            .apps
+            .iter()
+            .map(|rule| (rule.new_windows, rule.triggers))
+            .collect();
+        assert_eq!(rules, [(true, true), (false, false)]);
+        window.within(("group", 1_usize)).click("remove-app", cx);
+        assert_eq!(harness.saved().apps.len(), 1);
+        window.render_frame(cx);
+        assert_eq!(window.find("add-app").focused(), Some(true));
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+async fn options_for_new_windows_need_the_switch(cx: &mut TestAppContext) {
+    let harness = Harness::open_settings("new-windows", cx).await;
+    let new_windows = || harness.saved().new_windows;
+    cx.update_window(harness.window, |_, window, cx| {
+        window.render_frame(cx);
+        window.click(page_item(PageId::NewWindows), cx);
+        window.render_frame(cx);
+        window.within(("item", 2_usize)).click("switch", cx);
+        assert!(!new_windows().dialogs, "it is disabled");
+        window.within(("item", 0_usize)).click("switch", cx);
+        assert!(new_windows().enabled);
+        window.render_frame(cx);
+        window.within(("item", 2_usize)).click("switch", cx);
+        assert!(new_windows().dialogs);
+    })
+    .unwrap();
 }

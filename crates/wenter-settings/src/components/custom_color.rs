@@ -10,7 +10,7 @@ use gpui_kit::component::{
 use gpui_kit::{prelude::*, *};
 use wenter_core::config::{AccentChoice, Rgb};
 
-use super::popup_button::popup_button;
+use super::popup_button::{keyed_focus, popup_button};
 use crate::{store::Store, theme};
 
 /// How many flat pieces a slider's track is painted with.
@@ -50,9 +50,12 @@ impl Render for CustomColor {
                 let _ = this.update(cx, |this, cx| this.set_open(*open, window, cx));
             })
             .trigger(
-                popup_button("custom-color-button", window, cx)
-                    .label(text.custom)
-                    .accessibility_label(text.custom_button),
+                popup_button(
+                    "custom-color-button",
+                    &keyed_focus("custom-color-button", window, cx),
+                )
+                .label(text.custom)
+                .accessibility_label(text.custom_button),
             )
             .children(self.editor.clone().map(|editor| {
                 div()

@@ -263,9 +263,11 @@ fn app_rules_load_save_and_match_like_windows() {
 
 #[test]
 fn the_app_list_has_a_limit() {
-    let mut config = Config::default();
-    config.apps = (0..500)
-        .map(|n| AppRule::new(AppName::new(&format!("{n}.exe"))))
-        .collect();
+    let config = Config {
+        apps: (0..500)
+            .map(|n| AppRule::new(AppName::new(&format!("{n}.exe"))))
+            .collect(),
+        ..Config::default()
+    };
     assert_eq!(config.normalized().apps.len(), config::MAX_APPS);
 }

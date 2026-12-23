@@ -1,11 +1,11 @@
 use gpui_kit::component::input::InputState;
 use gpui_kit::{prelude::*, *};
 use wenter_core::{
-    config::{PRESSES, TIMEOUT_MS, TapKey},
+    config::{Action, PRESSES, TIMEOUT_MS, TapKey},
     text::TriggersText,
 };
 
-use super::{choice, switch};
+use super::{choice, named_switch, switch};
 use crate::{
     components::{
         number_field::NumberField,
@@ -20,7 +20,7 @@ const TIME_LIMIT_STEP: u32 = 50;
 
 /// The controls on this page that keep their own state.
 pub struct TriggersPage {
-    recorder: Entity<ShortcutRecorder>,
+    recorders: [Entity<ShortcutRecorder>; Action::ALL.len()],
     taps: Entity<InputState>,
     time_limit: Entity<InputState>,
     _subscriptions: [Subscription; 2],
@@ -46,7 +46,8 @@ impl TriggersPage {
             cx,
         );
         Self {
-            recorder: cx.new(|cx| ShortcutRecorder::new(window, cx)),
+            recorders: Action::ALL
+                .map(|action| cx.new(|cx| ShortcutRecorder::new(action, window, cx))),
             taps,
             time_limit,
             _subscriptions: [on_taps, on_time_limit],
@@ -54,9 +55,10 @@ impl TriggersPage {
     }
 
     pub fn render(&self, text: &'static TriggersText, cx: &App) -> Page {
-        Page::new(text.title)
-            .group(self.key_taps(text, cx))
-            .group(self.shortcut(text, cx))
+        let taps = Page::new(text.title).group(self.key_taps(text, cx));
+        Action::ALL.into_iter().fold(taps, |page, action| {
+            page.group(self.shortcut(action, text, cx))
+        })
     }
 
     fn key_taps(&self, text: &'static TriggersText, cx: &App) -> Group {
@@ -65,6 +67,7 @@ impl TriggersPage {
             .row(switch(
                 text.key_taps,
                 Some(text.key_taps_detail),
+                false,
                 |config| config.tap.enabled,
                 |config, on| config.tap.enabled = on,
                 cx,
@@ -89,19 +92,22 @@ impl TriggersPage {
             ))
     }
 
-    fn shortcut(&self, text: &'static TriggersText, cx: &App) -> Group {
+    fn shortcut(&self, action: Action, text: &'static TriggersText, cx: &App) -> Group {
+        let title = (text.action)(action);
         Group::new()
-            .row(switch(
-                text.shortcut,
-                None,
-                |config| config.shortcut.enabled,
-                |config, on| config.shortcut.enabled = on,
+            .row(named_switch(
+                title,
+                title,
+                (text.action_detail)(action),
+                false,
+                move |config| config.trigger(action).enabled,
+                move |config, on| config.trigger_mut(action).enabled = on,
                 cx,
             ))
             .row(SettingRow::new(
                 text.shortcut_keys,
                 Some(text.shortcut_keys_detail),
-                self.recorder.clone(),
+                self.recorders[action as usize].clone(),
             ))
     }
 }

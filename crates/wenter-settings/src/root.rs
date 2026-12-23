@@ -7,8 +7,8 @@ use crate::{
         accent_picker::AccentPicker, navigation::Navigation, page::Page, preset_list::PresetList,
         status_banner::StatusBanner, window_bar::WindowBar,
     },
-    pages::{self, PageId, triggers::TriggersPage},
-    store::{Restored, Store},
+    pages::{self, PageId, apps::AppsPage, triggers::TriggersPage},
+    store::{Replaced, Store},
     theme, window_size,
 };
 
@@ -16,6 +16,7 @@ pub struct SettingsRoot {
     page: PageId,
     triggers: TriggersPage,
     presets: Entity<PresetList>,
+    apps: AppsPage,
     accent: Entity<AccentPicker>,
     /// The language on display.
     text: &'static Text,
@@ -31,12 +32,13 @@ impl SettingsRoot {
             page: PageId::Triggers,
             triggers: TriggersPage::new(window, cx),
             presets: cx.new(|cx| PresetList::new(window, cx)),
+            apps: AppsPage::new(cx),
             accent: cx.new(|cx| AccentPicker::new(window, cx)),
             text: Store::text(cx),
             size: window_size::current(cx),
             _subscriptions: [
                 cx.observe(&Store::global(cx), Self::on_store_changed),
-                cx.subscribe_in(&Store::global(cx), window, Self::on_restored),
+                cx.subscribe_in(&Store::global(cx), window, Self::on_replaced),
                 cx.observe_global_in::<Theme>(window, Self::on_theme_changed),
                 window.observe_window_appearance(|_, cx| theme::apply_soon(cx)),
             ],
@@ -49,10 +51,10 @@ impl SettingsRoot {
     }
 
     /// These hold what was typed into them, so they start again.
-    fn on_restored(
+    fn on_replaced(
         &mut self,
         _: &Entity<Store>,
-        _: &Restored,
+        _: &Replaced,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -75,6 +77,8 @@ impl SettingsRoot {
         match self.page {
             PageId::Triggers => self.triggers.render(&self.text.triggers, cx),
             PageId::Size => pages::size::page(&self.text.size, &self.presets, cx),
+            PageId::NewWindows => pages::new_windows::page(&self.text.new_windows, cx),
+            PageId::Apps => self.apps.render(&self.text.apps, cx),
             PageId::Appearance => pages::appearance::page(&self.text.appearance, &self.accent, cx),
             PageId::General => pages::general::page(&self.text.general, cx),
         }

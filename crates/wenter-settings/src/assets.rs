@@ -6,7 +6,15 @@ use gpui_kit::{AssetSource, Result, SharedString};
 // Icons this app uses that the default bundle leaves out.
 icon_assets!(
     ExtraIcons,
-    [Keyboard, Palette, PanelLeftClose, PanelLeftOpen, Trash]
+    [
+        AppWindow,
+        Keyboard,
+        LayoutGrid,
+        Palette,
+        PanelLeftClose,
+        PanelLeftOpen,
+        Trash
+    ]
 );
 
 /// The default component icons plus the app's own.

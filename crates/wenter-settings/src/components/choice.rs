@@ -6,7 +6,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::{prelude::*, *};
 
-use super::popup_button::popup_button;
+use super::popup_button::{keyed_focus, popup_button};
 
 pub type OnChoose<T> = Rc<dyn Fn(T, &mut App)>;
 
@@ -33,7 +33,7 @@ impl<T: Copy + PartialEq + 'static> RenderOnce for Choice<T> {
             .iter()
             .find(|(option, _)| *option == current)
             .map_or("", |(_, label)| *label);
-        popup_button("choice", window, cx)
+        popup_button("choice", &keyed_focus("choice", window, cx))
             .label(label)
             .accessibility_label(format!("{title}: {label}"))
             .dropdown_caret(true)

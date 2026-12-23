@@ -7795,11 +7795,13 @@ dependencies = [
 name = "wenter-settings"
 version = "0.1.0"
 dependencies = [
+ "async-channel",
  "gpui-kit",
  "raw-window-handle",
  "rust-i18n",
  "wenter-core",
  "wenter-process",
+ "wenter-windows",
  "windows-registry 0.101.0",
  "windows-sys 0.101.0",
 ]

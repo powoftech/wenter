@@ -36,6 +36,7 @@ pub static TEXT: Text = Text {
     banner: BannerText {
         unreadable: "Tệp cài đặt có lỗi",
         unreadable_detail: "Đang hiện giá trị mặc định. Thay đổi ở đây sẽ ghi đè tệp.",
+        not_reloaded_detail: "Wenter vẫn dùng cài đặt trước đó. Thay đổi ở đây sẽ ghi đè tệp.",
         not_saved: "Chưa lưu được thay đổi",
         not_started: "Không khởi động được Wenter",
         not_running: "Wenter chưa chạy",
@@ -58,15 +59,35 @@ pub static TEXT: Text = Text {
         taps: "Số lần nhấn",
         time_limit: "Thời gian tối đa",
         time_limit_detail: "Số mili giây để nhấn đủ số lần.",
-        shortcut: "Căn giữa bằng phím tắt",
+        action: |action| match action {
+            Action::Center => "Căn giữa bằng phím tắt",
+            Action::Undo => "Hoàn tác bằng phím tắt",
+            Action::NextMonitor => "Chuyển sang màn hình kế tiếp",
+        },
+        action_detail: |action| match action {
+            Action::Center => None,
+            Action::Undo => Some("Đưa cửa sổ về vị trí trước khi Wenter di chuyển nó."),
+            Action::NextMonitor => Some("Cần từ hai màn hình trở lên."),
+        },
         shortcut_keys: "Phím tắt",
         shortcut_keys_detail: "Bấm vào nút rồi nhấn phím tắt mới.",
-        shortcut_button: |keys| format!("Phím tắt, {keys}"),
+        shortcut_button: |action, keys| {
+            let name = match action {
+                Action::Center => "Căn giữa",
+                Action::Undo => "Hoàn tác",
+                Action::NextMonitor => "Màn hình kế tiếp",
+            };
+            format!("{name}, {keys}")
+        },
         recording: "Nhấn phím tắt…",
         shortcut_error: |error| match error {
             ShortcutError::MissingModifier => "Hãy thêm Ctrl, Alt hoặc Win.".to_owned(),
             ShortcutError::MissingKey => "Hãy thêm chữ cái, chữ số hoặc phím chức năng.".to_owned(),
             ShortcutError::UnsupportedKey(key) => format!("Phím tắt không dùng được “{key}”."),
+        },
+        shortcut_shared: |other| {
+            let other = (TEXT.triggers.action)(other);
+            format!("Đã dùng cho “{other}”.")
         },
     },
     size: SizeText {
@@ -84,6 +105,28 @@ pub static TEXT: Text = Text {
         preset_height: |position| format!("Chiều cao của kích thước {position}"),
         add: "Thêm kích thước",
         remove: |position| format!("Xóa kích thước {position}"),
+    },
+    new_windows: NewWindowsText {
+        title: "Cửa sổ mới",
+        center: "Căn giữa cửa sổ mới",
+        center_detail: "Cửa sổ tự ra giữa màn hình khi mở.",
+        size: "Kích thước",
+        size_name: |size| match size {
+            NewWindowSize::Keep => "Giữ nguyên",
+            NewWindowSize::First => "Kích thước 1",
+        },
+        dialogs: "Tính cả hộp thoại",
+        dialogs_detail: "Chẳng hạn Mở và Lưu. Hộp thoại luôn giữ nguyên kích thước.",
+    },
+    apps: AppsText {
+        title: "Ứng dụng",
+        intro: "Ngoại lệ",
+        intro_detail: "Chọn việc Wenter làm trong một số ứng dụng. Các ứng dụng khác theo những trang còn lại.",
+        add: "Thêm ứng dụng",
+        none_open: "Không có ứng dụng nào khác đang mở",
+        new_windows: "Căn giữa cửa sổ mới",
+        triggers: "Nhấn phím liên tiếp và phím tắt",
+        remove: |app| format!("Xóa {app}"),
     },
     appearance: AppearanceText {
         title: "Giao diện",
@@ -134,7 +177,7 @@ pub static TEXT: Text = Text {
         restore_detail: "Đặt lại mọi cài đặt của Wenter.",
         restore_button: "Khôi phục…",
         restore_question: "Khôi phục cài đặt mặc định?",
-        restore_warning: "Cách kích hoạt, kích thước, giao diện, ngôn ngữ và tùy chọn khởi động sẽ trở về mặc định. Bạn không thể hoàn tác.",
+        restore_warning: "Cách kích hoạt, kích thước, cửa sổ mới, ứng dụng, giao diện, ngôn ngữ và tùy chọn khởi động sẽ trở về mặc định. Bạn không thể hoàn tác.",
         restore_confirm: "Khôi phục",
         restore_cancel: "Hủy",
     },
