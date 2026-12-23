@@ -6,10 +6,13 @@ Centers and resizes the active window on Windows 11.
 
 - Tap **Right Shift** three times, or press **Ctrl+Alt+C**.
 - The window goes to 90% of the screen. Trigger again for 75%, then 60%, then back to 90%.
+- Choose your own sizes, as a share of the screen or in pixels, such as 1280 × 720. Wenter can show the new
+  size on the window for a moment.
 - **Ctrl+Alt+Z** puts it back where it was before Wenter moved it.
 - **Ctrl+Alt+M** moves it to the next monitor, when there is one.
 - Wenter can center new windows as they open. Turn it on in settings, under **New windows**.
-- Choose for each app whether its new windows are centered and whether it reacts to key taps and shortcuts.
+- Give an app its own sizes or let it keep the one it has. Choose whether its new windows are centered and
+  whether it reacts to key taps and shortcuts.
 - Settings open the first time you start Wenter. After that it starts in the notification area, unless you turn on **Always open settings at start**.
 - Click its icon for settings, or right-click it to pause or exit. Opening Wenter again also shows settings.
 - English and Vietnamese. It follows Windows unless you choose a language in settings.
@@ -42,18 +45,34 @@ Uninstall it in Windows Settings, under Installed apps. That keeps your settings
 - **New windows** show up first and then move, so you may see a short jump. Maximized, full-screen and
   snapped windows stay where they are, and so does a tab you pull out of a browser.
 - **Next monitor** hasn't been tested on a PC with several monitors yet.
+- **Pixel sizes** are real pixels of the monitor, whatever its scale, and include the title bar. Sizes that don't
+  fit are cut to the screen. Some apps round or limit their size, so they can end up slightly different.
+- **Apps** are told apart by file name only, so two programs called `launcher.exe` share their settings.
 - **Shortcuts** belong to Wenter while they are on, also in apps set to ignore them. On some keyboards
   Ctrl+Alt and a letter types a character. You can change or turn off each shortcut.
 
 Settings are in `%APPDATA%\wenter\config.toml`. Changes apply right away,
 whether you make them there or in the settings window. **Restore defaults** on the
-General page resets everything.
+General page resets everything. Sizes are in percent unless they say `px`:
+
+```toml
+[size]
+presets = [{ width = 90, height = 90 }, { width = 1280, height = 720, unit = "px" }]
+
+[[apps]]
+name = "notepad.exe"
+size = "own" # or "shared" or "keep"
+presets = [{ width = 60, height = 80 }]
+```
+
+Version 0.1.0 can't read sizes in pixels. If you go back to it, remove them first.
 
 ## Privacy
 
 Wenter collects nothing and makes no network requests. It listens to the keyboard for its triggers
 only, and to mouse buttons while the tap key is held. It doesn't store or send any of it. To apply
-your choices for apps, it looks up the file name of the app a window belongs to.
+your choices for apps, it looks up the file name of the app a window belongs to. The Apps page also
+asks Windows for the names and icons of open apps and of those you listed.
 
 ## Code
 
@@ -63,7 +82,7 @@ your choices for apps, it looks up the file name of the app a window belongs to.
 | `wenter` | `wenter.exe`. Picks which part to run |
 | `wenter-agent` | The part in the notification area. Plain Win32 |
 | `wenter-settings` | The settings window. GPUI Kit |
-| `wenter-windows` | What both parts ask Windows: windows, apps, monitors, and changes to the settings file |
+| `wenter-windows` | What both parts ask Windows: windows, monitors, apps with their names and icons, and changes to the settings file |
 | `wenter-process` | How the two parts find, start and close each other |
 | `wenter-icons` | Draws `assets/*.ico` from `assets/icon/*.svg`. Run it after changing a drawing |
 
@@ -114,12 +133,12 @@ cargo test --workspace
 ## Release
 
 1. Raise `version` in `Cargo.toml`, build once so `Cargo.lock` follows, and commit.
-2. Push a tag such as `v0.3.0`. GitHub builds and checks the installer, then drafts a release.
+2. Push a tag such as `v0.4.0`. GitHub builds and checks the installer, then drafts a release.
 3. Publish the draft.
 4. Send the update to winget:
 
 ```powershell
-wingetcreate update Wenter.Wenter --version 0.3.0 --urls https://github.com/powoftech/wenter/releases/download/v0.3.0/wenter-0.3.0-x64-setup.exe --submit
+wingetcreate update Wenter.Wenter --version 0.4.0 --urls https://github.com/powoftech/wenter/releases/download/v0.4.0/wenter-0.4.0-x64-setup.exe --submit
 ```
 
 `installer\winget` holds the manifest of the first release.
