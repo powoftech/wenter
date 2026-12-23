@@ -2,13 +2,14 @@
 
 use std::{env, io, os::windows::process::CommandExt, process::Command};
 
-use wenter_core::names::{AGENT_MUTEX, TASK_NAME};
+use wenter_core::names::{AGENT_MUTEX, AGENT_WINDOW_CLASS, TASK_NAME};
 use windows::{
     Win32::{
-        Foundation::ERROR_FILE_NOT_FOUND,
+        Foundation::{ERROR_FILE_NOT_FOUND, HWND},
         System::Threading::{CREATE_NO_WINDOW, OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE},
+        UI::WindowsAndMessaging::FindWindowW,
     },
-    core::{HSTRING, Owned},
+    core::{HSTRING, Owned, PCWSTR},
 };
 
 /// Runs `wenter.exe` as the agent.
@@ -30,6 +31,12 @@ pub fn is_running() -> bool {
             Err(error) => error.code() != ERROR_FILE_NOT_FOUND.to_hresult(),
         }
     }
+}
+
+/// The agent's hidden window.
+pub fn find_window() -> Option<HWND> {
+    // SAFETY: the class name outlives the call.
+    unsafe { FindWindowW(&HSTRING::from(AGENT_WINDOW_CLASS), PCWSTR::null()).ok() }
 }
 
 /// Starts the agent through its scheduled task, so it is elevated without a

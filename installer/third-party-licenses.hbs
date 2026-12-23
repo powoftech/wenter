@@ -1,0 +1,13 @@
+Wenter includes the open source libraries below. Their source code is on https://crates.io.
+{{#each licenses}}
+
+================================================================================
+{{{name}}}
+
+Used by:
+{{#each used_by}}
+  {{crate.name}} {{crate.version}}
+{{/each}}
+
+{{{text}}}
+{{/each}}

@@ -5,34 +5,88 @@
 
 use std::{env, io, os::windows::process::CommandExt, process::Command};
 
-use wenter_core::{config, names::TASK_NAME};
+use wenter_core::{
+    config::{self, Config},
+    names::TASK_NAME,
+};
 use wenter_process::agent::AGENT_ARGUMENT;
 use windows::{
     Win32::{
-        Foundation::{E_FAIL, HANDLE, HLOCAL, LocalFree, VARIANT_BOOL},
-        Security::{
-            Authorization::ConvertSidToStringSidW, GetTokenInformation, TOKEN_QUERY, TOKEN_USER,
-            TokenUser,
-        },
+        Foundation::{E_FAIL, VARIANT_BOOL},
         System::{
             Com::{
                 CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
             },
             TaskScheduler::*,
-            Threading::{CREATE_NO_WINDOW, GetCurrentProcess, OpenProcessToken},
+            Threading::CREATE_NO_WINDOW,
             Variant::VARIANT,
         },
     },
-    core::{BSTR, Error, Interface, Owned, PWSTR, Result},
+    core::{BSTR, Error, Interface, Result},
 };
+
+use super::account;
 
 pub const SYNC_ARGUMENT: &str = "--sync-startup";
 const NORMAL_PRIORITY: i32 = 4;
 
-/// Creates or replaces the task. Needs elevation.
+/// What the agent may do when the task starts it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Rights {
+    /// Moves administrator windows too.
+    Administrator,
+    /// Someone else approved the installation, so the user is probably not an
+    /// administrator.
+    Normal,
+}
+
+impl Rights {
+    fn from_run_level(level: TASK_RUNLEVEL_TYPE) -> Self {
+        if level == TASK_RUNLEVEL_HIGHEST {
+            Self::Administrator
+        } else {
+            Self::Normal
+        }
+    }
+
+    fn run_level(self) -> TASK_RUNLEVEL_TYPE {
+        match self {
+            Self::Administrator => TASK_RUNLEVEL_HIGHEST,
+            Self::Normal => TASK_RUNLEVEL_LUA,
+        }
+    }
+
+    /// Administrators and the system control the task, and the user may read
+    /// and run it, which lets settings start it without a prompt. Only a task
+    /// with normal rights is the user's to change, since changing the other
+    /// kind would be a way to become administrator.
+    fn permissions(self, user: &str) -> String {
+        let access = match self {
+            Self::Administrator => "FRFX",
+            Self::Normal => "FA",
+        };
+        format!("D:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;{access};;;{user})")
+    }
+}
+
+/// Creates or replaces the task for whoever is signed in, who may not be the
+/// administrator running this. Does nothing if nobody is. Needs elevation.
 pub fn register() -> Result<()> {
-    let user = current_user_sid()?;
+    let Some(user) = account::session_user()? else {
+        return Ok(());
+    };
+    let is_own = account::current_user()? == user;
+    let rights = if is_own {
+        Rights::Administrator
+    } else {
+        Rights::Normal
+    };
     let folder = root_folder()?;
+    // The agent corrects this once it runs, if the settings say otherwise.
+    let starts_at_login = find(&folder)
+        .and_then(|task| is_trigger_enabled(&task).ok())
+        .or_else(|| is_own.then(|| start_at_login().ok()).flatten())
+        .unwrap_or_else(|| Config::default().general.start_at_login);
     // SAFETY: COM calls on interfaces created on this thread.
     unsafe {
         let task = service()?.NewTask(0)?;
@@ -40,7 +94,7 @@ pub fn register() -> Result<()> {
         let principal = task.Principal()?;
         principal.SetUserId(&BSTR::from(&user))?;
         principal.SetLogonType(TASK_LOGON_INTERACTIVE_TOKEN)?;
-        principal.SetRunLevel(TASK_RUNLEVEL_HIGHEST)?;
+        principal.SetRunLevel(rights.run_level())?;
 
         let settings = task.Settings()?;
         settings.SetExecutionTimeLimit(&BSTR::from("PT0S"))?;
@@ -50,7 +104,7 @@ pub fn register() -> Result<()> {
         settings.SetPriority(NORMAL_PRIORITY)?;
 
         let trigger = task.Triggers()?.Create(TASK_TRIGGER_LOGON)?;
-        trigger.SetEnabled(start_at_login()?.into())?;
+        trigger.SetEnabled(starts_at_login.into())?;
         trigger
             .cast::<ILogonTrigger>()?
             .SetUserId(&BSTR::from(&user))?;
@@ -61,7 +115,7 @@ pub fn register() -> Result<()> {
         action.SetPath(&BSTR::from(exe.to_string_lossy().as_ref()))?;
         action.SetArguments(&BSTR::from(AGENT_ARGUMENT))?;
 
-        store(&folder, &task, &user)
+        store(&folder, &task, &rights.permissions(&user))
     }
 }
 
@@ -92,7 +146,10 @@ pub fn sync_with_config() -> Result<()> {
             return Ok(());
         }
         trigger.SetEnabled(wanted.into())?;
-        store(&folder, &task, &current_user_sid()?)
+        let mut level = TASK_RUNLEVEL_TYPE::default();
+        task.Principal()?.RunLevel(&mut level)?;
+        let permissions = Rights::from_run_level(level).permissions(&account::current_user()?);
+        store(&folder, &task, &permissions)
     }
 }
 
@@ -113,10 +170,7 @@ fn start_at_login() -> Result<bool> {
         .map_err(|error| Error::new(E_FAIL, error.to_string()))
 }
 
-fn store(folder: &ITaskFolder, task: &ITaskDefinition, user: &str) -> Result<()> {
-    // Administrators and the system control the task. You may read and run it,
-    // which is what lets settings start it without a prompt.
-    let permissions = format!("D:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FRFX;;;{user})");
+fn store(folder: &ITaskFolder, task: &ITaskDefinition, permissions: &str) -> Result<()> {
     // SAFETY: COM call on interfaces created on this thread.
     unsafe {
         folder.RegisterTaskDefinition(
@@ -126,10 +180,22 @@ fn store(folder: &ITaskFolder, task: &ITaskDefinition, user: &str) -> Result<()>
             &VARIANT::default(),
             &VARIANT::default(),
             TASK_LOGON_INTERACTIVE_TOKEN,
-            &VARIANT::from(permissions.as_str()),
+            &VARIANT::from(permissions),
         )?;
     }
     Ok(())
+}
+
+fn is_trigger_enabled(task: &IRegisteredTask) -> Result<bool> {
+    let mut enabled = VARIANT_BOOL::default();
+    // SAFETY: COM calls on interfaces created on this thread.
+    unsafe {
+        task.Definition()?
+            .Triggers()?
+            .get_Item(1)?
+            .Enabled(&mut enabled)?;
+    }
+    Ok(enabled.as_bool())
 }
 
 fn find(folder: &ITaskFolder) -> Option<IRegisteredTask> {
@@ -153,28 +219,21 @@ fn service() -> Result<ITaskService> {
     }
 }
 
-fn current_user_sid() -> Result<String> {
-    // SAFETY: the buffer is aligned for TOKEN_USER and as large as Windows asks,
-    // and the string is copied before it is freed.
-    unsafe {
-        let mut token = HANDLE::default();
-        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token)?;
-        let token = Owned::new(token);
-        let mut size = 0;
-        let _ = GetTokenInformation(*token, TokenUser, None, 0, &mut size);
-        let mut buffer = vec![0_u64; (size as usize).div_ceil(8)];
-        GetTokenInformation(
-            *token,
-            TokenUser,
-            Some(buffer.as_mut_ptr().cast()),
-            size,
-            &mut size,
-        )?;
-        let user = &*buffer.as_ptr().cast::<TOKEN_USER>();
-        let mut text = PWSTR::null();
-        ConvertSidToStringSidW(user.User.Sid, &mut text)?;
-        let sid = String::from_utf16_lossy(text.as_wide());
-        LocalFree(Some(HLOCAL(text.0.cast())));
-        Ok(sid)
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_task_with_normal_rights_is_the_users_to_change() {
+        let access = |rights: Rights| rights.permissions("S-1-5-21-1");
+        assert!(access(Rights::Administrator).ends_with("(A;;FRFX;;;S-1-5-21-1)"));
+        assert!(access(Rights::Normal).ends_with("(A;;FA;;;S-1-5-21-1)"));
+    }
+
+    #[test]
+    fn rights_survive_an_update_of_the_task() {
+        for rights in [Rights::Administrator, Rights::Normal] {
+            assert_eq!(Rights::from_run_level(rights.run_level()), rights);
+        }
     }
 }

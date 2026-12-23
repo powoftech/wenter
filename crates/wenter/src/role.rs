@@ -11,6 +11,7 @@ pub enum Role {
     RegisterTask,
     UnregisterTask,
     SyncStartup,
+    Exit,
 }
 
 impl Role {
@@ -24,6 +25,7 @@ impl Role {
             Some("--register-task") => Self::RegisterTask,
             Some("--unregister-task") => Self::UnregisterTask,
             Some(startup_task::SYNC_ARGUMENT) => Self::SyncStartup,
+            Some("--exit") => Self::Exit,
             Some(_) => return None,
         })
     }
@@ -45,6 +47,7 @@ mod tests {
         assert_eq!(choose("--agent"), Some(Role::Agent));
         assert_eq!(choose("--settings"), Some(Role::Settings));
         assert_eq!(choose("--sync-startup"), Some(Role::SyncStartup));
+        assert_eq!(choose("--exit"), Some(Role::Exit));
         assert_eq!(choose("--other"), None);
     }
 }

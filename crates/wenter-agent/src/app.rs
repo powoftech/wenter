@@ -108,6 +108,7 @@ impl App {
                 self.open_waiting_settings();
             }
             Event::AppearanceChanged => self.tray.refresh(),
+            Event::ExitRequested => self.exit(),
         }
     }
 
@@ -190,12 +191,14 @@ impl App {
                 self.apply_triggers();
             }
             Ok(Some(Command::OpenSettings)) => self.open_settings(),
-            Ok(Some(Command::Exit)) => {
-                settings_window::close();
-                self.exiting = true;
-            }
+            Ok(Some(Command::Exit)) => self.exit(),
             Ok(None) | Err(_) => {}
         }
+    }
+
+    fn exit(&mut self) {
+        settings_window::close();
+        self.exiting = true;
     }
 
     fn open_waiting_settings(&mut self) {

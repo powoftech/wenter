@@ -75,6 +75,14 @@ try {
     Assert-Soon 'with the option on, every start opens both' { (Get-Tray) -ne $none -and (Get-Settings) -ne $none }
     Select-Exit
     Assert-Soon 'Exit closes both' { (Get-Count) -eq 0 }
+
+    Start-Wenter
+    Assert-Soon 'both are open again' { (Get-Tray) -ne $none -and (Get-Settings) -ne $none }
+    $exit = Start-Process $Exe '--exit' -Wait -PassThru
+    $left = Get-Count
+    Assert-Soon '--exit returns once both are closed' { $exit.ExitCode -eq 0 -and $left -eq 0 }
+    $exit = Start-Process $Exe '--exit' -Wait -PassThru
+    Assert-Soon '--exit is fine when nothing runs' { $exit.ExitCode -eq 0 }
 } finally {
     $env:APPDATA = $realAppData
     Get-Process wenter -ErrorAction SilentlyContinue | Where-Object Path -eq $Exe | Stop-Process -Force -PassThru | Wait-Process

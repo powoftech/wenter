@@ -12,23 +12,33 @@ Centers and resizes the active window on Windows 11.
 
 ## Install
 
-Needs Rust with the MSVC toolchain.
+Needs Windows 11 on a 64-bit Intel or AMD processor.
 
 ```powershell
-cargo build --release --workspace
+winget install Wenter.Wenter
 ```
 
-```powershell
-.\scripts\install.ps1
-```
+Or download the installer from [Releases](https://github.com/powoftech/wenter/releases). It asks for
+administrator rights once. Wenter then starts elevated when you sign in, without a prompt, which is
+what lets it move administrator windows.
 
-This asks for administrator rights once. Run it again to update. Wenter then starts elevated when you
-sign in, without a prompt, which is what lets it move administrator windows.
-`scripts\uninstall.ps1` removes it and keeps your settings.
+- **Warnings:** Wenter isn't signed yet, so Windows may warn about a downloaded installer, and Smart App
+  Control may block it. Compare the file's SHA-256 with the one on the release page.
+- **Accounts without administrator rights:** if someone else approves the installation, Wenter runs with
+  your normal rights and can't move administrator windows. This hasn't been tested on a real PC yet.
+- **Several people on one PC:** Wenter starts at sign-in only for the person who was signed in when it
+  was installed. Others can open it from the Start menu.
+
+Uninstall it in Windows Settings, under Installed apps. That keeps your settings.
 
 Settings are in `%APPDATA%\wenter\config.toml`. Changes apply right away,
 whether you make them there or in the settings window. **Restore defaults** on the
 General page resets everything.
+
+## Privacy
+
+Wenter collects nothing and makes no network requests. It listens to the keyboard for its two triggers
+only, and doesn't store or send what you type.
 
 ## Code
 
@@ -52,6 +62,22 @@ They share only the settings file, which the agent watches.
 | `wenter.exe` | Settings if the agent is running, otherwise the agent |
 | `wenter.exe --agent` | The agent. The scheduled task uses this |
 | `wenter.exe --settings` | Settings, without needing the agent |
+| `wenter.exe --exit` | Nothing. Closes both parts, for the installer |
+
+## Build
+
+Needs Rust with the MSVC toolchain.
+
+```powershell
+cargo build --release
+```
+
+The installer also needs Inno Setup 6 (`winget install JRSoftware.InnoSetup`) and cargo-about
+(`cargo install cargo-about --locked --features cli`). It ends up in `target\installer`.
+
+```powershell
+.\scripts\build-installer.ps1
+```
 
 ## Check
 
@@ -67,3 +93,21 @@ cargo test --workspace
 `scripts\test-start.ps1` starts, reopens and exits Wenter in every way. It needs Wenter uninstalled.
 `scripts\check-accessibility.ps1` reads the settings window as Narrator would and fails on controls without a name and buttons it can't press.
 `scripts\measure-settings.ps1` reports the settings window's open time and memory.
+`scripts\test-installer.ps1` installs, updates and uninstalls Wenter for real. GitHub runs it for every release.
+
+## Release
+
+1. Raise `version` in `Cargo.toml`, build once so `Cargo.lock` follows, and commit.
+2. Push a tag such as `v0.2.0`. GitHub builds and checks the installer, then drafts a release.
+3. Publish the draft.
+4. Send the update to winget:
+
+```powershell
+wingetcreate update Wenter.Wenter --version 0.2.0 --urls https://github.com/powoftech/wenter/releases/download/v0.2.0/wenter-0.2.0-x64-setup.exe --submit
+```
+
+`installer\winget` holds the manifest of the first release.
+
+## License
+
+[Apache-2.0](LICENSE). The libraries' licenses are installed next to `wenter.exe`.

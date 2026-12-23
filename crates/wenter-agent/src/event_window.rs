@@ -5,6 +5,7 @@
 
 use std::{cell::RefCell, collections::VecDeque, sync::OnceLock};
 
+use wenter_core::names::{AGENT_WINDOW_CLASS, WINDOW_TITLE};
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM},
@@ -15,7 +16,7 @@ use windows::{
             WindowsAndMessaging::*,
         },
     },
-    core::{Result, w},
+    core::{HSTRING, PCWSTR, Result, w},
 };
 
 use crate::input::raw_keyboard::{self, RawKey};
@@ -41,6 +42,8 @@ pub enum Event {
     TaskbarCreated,
     /// The taskbar may have a new color or scale.
     AppearanceChanged,
+    /// Another process asked Wenter to exit.
+    ExitRequested,
 }
 
 thread_local! {
@@ -53,21 +56,21 @@ impl EventWindow {
     /// A top-level window, not a message-only one, so that it hears Explorer
     /// announce a new taskbar.
     pub fn create() -> Result<Self> {
-        let class_name = w!("wenter-agent");
-        // SAFETY: plain window creation on this thread with static strings.
+        let class_name = HSTRING::from(AGENT_WINDOW_CLASS);
+        // SAFETY: plain window creation on this thread. Windows copies the strings.
         unsafe {
             let instance = GetModuleHandleW(None)?.into();
             let class = WNDCLASSW {
                 lpfnWndProc: Some(window_procedure),
                 hInstance: instance,
-                lpszClassName: class_name,
+                lpszClassName: PCWSTR(class_name.as_ptr()),
                 ..Default::default()
             };
             RegisterClassW(&class);
             let window = CreateWindowExW(
                 WINDOW_EX_STYLE::default(),
-                class_name,
-                w!("Wenter"),
+                &class_name,
+                &HSTRING::from(WINDOW_TITLE),
                 WS_POPUP,
                 0,
                 0,
@@ -135,6 +138,12 @@ unsafe extern "system" fn window_procedure(
     if let Some(event) = translate(window, message, wparam, lparam) {
         EVENTS.with_borrow_mut(|events| events.push_back(event));
     }
+    if message == WM_CLOSE {
+        // The app destroys the window itself, after leaving an open menu.
+        // SAFETY: no arguments.
+        let _ = unsafe { EndMenu() };
+        return LRESULT(0);
+    }
     // SAFETY: forwards the arguments Windows passed in. WM_INPUT needs this too.
     unsafe { DefWindowProcW(window, message, wparam, lparam) }
 }
@@ -148,6 +157,7 @@ fn translate(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Opti
             Some(Event::Key { key, at_ms })
         }
         WM_HOTKEY => Some(Event::Shortcut),
+        WM_CLOSE => Some(Event::ExitRequested),
         WM_TIMER if wparam.0 == CONFIG_TIMER => {
             // SAFETY: the timer belongs to this window.
             let _ = unsafe { KillTimer(Some(window), CONFIG_TIMER) };

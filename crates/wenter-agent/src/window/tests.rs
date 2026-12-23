@@ -1,6 +1,6 @@
 //! Places real windows on the real desktop, without taking focus.
 
-use std::sync::Once;
+use std::{cell::Cell, sync::Once};
 
 use wenter_core::{
     config::{Preset, Size},
@@ -21,7 +21,13 @@ use windows::{
 
 use super::{placement, target::Target};
 
-const MINIMUM: i32 = 900;
+/// Fits on small screens, such as those of build servers.
+const MINIMUM: i32 = 500;
+
+thread_local! {
+    /// Smallest width and height of this test's window.
+    static SMALLEST: Cell<i32> = const { Cell::new(0) };
+}
 
 struct TestWindow(HWND);
 
@@ -48,8 +54,8 @@ impl TestWindow {
                 style,
                 40,
                 40,
-                1000,
-                950,
+                600,
+                550,
                 None,
                 None,
                 Some(instance),
@@ -83,8 +89,8 @@ unsafe extern "system" fn procedure(
         // SAFETY: Windows passes a valid MINMAXINFO with this message.
         unsafe {
             (*(lparam.0 as *mut MINMAXINFO)).ptMinTrackSize = POINT {
-                x: MINIMUM,
-                y: MINIMUM,
+                x: SMALLEST.get(),
+                y: SMALLEST.get(),
             }
         };
         return LRESULT(0);
@@ -153,6 +159,7 @@ fn fixed_size_windows_keep_their_size_unless_forced() {
 
 #[test]
 fn minimum_sizes_stay_centered_and_still_cycle() {
+    SMALLEST.set(MINIMUM);
     let window = TestWindow::new(WS_OVERLAPPEDWINDOW);
     let target = window.target();
     let (size, mut cycle) = (presets(&[20, 90]), Cycle::default());
