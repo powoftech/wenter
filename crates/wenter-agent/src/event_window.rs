@@ -1,0 +1,182 @@
+//! The agent's hidden window. It turns Windows messages into [`Event`]s.
+//!
+//! Events are queued rather than handled inside the window procedure, because
+//! an open tray menu runs its own message loop and would re-enter the app.
+
+use std::{cell::RefCell, collections::VecDeque, sync::OnceLock};
+
+use windows::{
+    Win32::{
+        Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM},
+        System::{LibraryLoader::GetModuleHandleW, SystemInformation::GetTickCount64},
+        UI::{
+            Input::HRAWINPUT,
+            Shell::{NIN_SELECT, NINF_KEY},
+            WindowsAndMessaging::*,
+        },
+    },
+    core::{Result, w},
+};
+
+use crate::input::raw_keyboard::{self, RawKey};
+
+pub const WM_TRAY: u32 = WM_APP + 1;
+const NIN_KEYSELECT: u32 = NIN_SELECT | NINF_KEY;
+const CONFIG_TIMER: usize = 1;
+/// Editors often save in several steps. Wait for them to finish.
+const CONFIG_SETTLE_MS: u32 = 100;
+
+#[derive(Debug)]
+pub enum Event {
+    Key {
+        key: RawKey,
+        at_ms: u64,
+    },
+    Shortcut,
+    ConfigChanged,
+    TrayActivated,
+    TrayMenu {
+        at: POINT,
+    },
+    TaskbarCreated,
+    /// The taskbar may have a new color or scale.
+    AppearanceChanged,
+}
+
+thread_local! {
+    static EVENTS: RefCell<VecDeque<Event>> = const { RefCell::new(VecDeque::new()) };
+}
+
+pub struct EventWindow(HWND);
+
+impl EventWindow {
+    /// A top-level window, not a message-only one, so that it hears Explorer
+    /// announce a new taskbar.
+    pub fn create() -> Result<Self> {
+        let class_name = w!("wenter-agent");
+        // SAFETY: plain window creation on this thread with static strings.
+        unsafe {
+            let instance = GetModuleHandleW(None)?.into();
+            let class = WNDCLASSW {
+                lpfnWndProc: Some(window_procedure),
+                hInstance: instance,
+                lpszClassName: class_name,
+                ..Default::default()
+            };
+            RegisterClassW(&class);
+            let window = CreateWindowExW(
+                WINDOW_EX_STYLE::default(),
+                class_name,
+                w!("Wenter"),
+                WS_POPUP,
+                0,
+                0,
+                0,
+                0,
+                None,
+                None,
+                Some(instance),
+                None,
+            )?;
+            // Explorer runs without elevation, so an elevated agent has to let
+            // its messages in.
+            for message in [taskbar_created_message(), WM_TRAY, WM_SETTINGCHANGE] {
+                ChangeWindowMessageFilterEx(window, message, MSGFLT_ALLOW, None)?;
+            }
+            Ok(Self(window))
+        }
+    }
+
+    pub fn handle(&self) -> HWND {
+        self.0
+    }
+
+    /// Raises [`Event::ConfigChanged`] once changes stop arriving.
+    pub fn schedule_config_reload(&self) {
+        // SAFETY: the window is alive and belongs to this thread.
+        unsafe { SetTimer(Some(self.0), CONFIG_TIMER, CONFIG_SETTLE_MS, None) };
+    }
+}
+
+impl Drop for EventWindow {
+    fn drop(&mut self) {
+        // SAFETY: created by this thread and destroyed once.
+        let _ = unsafe { DestroyWindow(self.0) };
+    }
+}
+
+pub fn next_event() -> Option<Event> {
+    EVENTS.with_borrow_mut(VecDeque::pop_front)
+}
+
+/// Dispatches every waiting message, which may queue events.
+pub fn pump_messages() {
+    let mut message = MSG::default();
+    // SAFETY: `message` is valid for writes.
+    unsafe {
+        while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
+            DispatchMessageW(&message);
+        }
+    }
+}
+
+fn taskbar_created_message() -> u32 {
+    static MESSAGE: OnceLock<u32> = OnceLock::new();
+    // SAFETY: static string.
+    *MESSAGE.get_or_init(|| unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) })
+}
+
+unsafe extern "system" fn window_procedure(
+    window: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    if let Some(event) = translate(window, message, wparam, lparam) {
+        EVENTS.with_borrow_mut(|events| events.push_back(event));
+    }
+    // SAFETY: forwards the arguments Windows passed in. WM_INPUT needs this too.
+    unsafe { DefWindowProcW(window, message, wparam, lparam) }
+}
+
+fn translate(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<Event> {
+    match message {
+        WM_INPUT => {
+            let key = raw_keyboard::read(HRAWINPUT(lparam.0 as _))?;
+            // SAFETY: no arguments.
+            let at_ms = unsafe { GetTickCount64() };
+            Some(Event::Key { key, at_ms })
+        }
+        WM_HOTKEY => Some(Event::Shortcut),
+        WM_TIMER if wparam.0 == CONFIG_TIMER => {
+            // SAFETY: the timer belongs to this window.
+            let _ = unsafe { KillTimer(Some(window), CONFIG_TIMER) };
+            Some(Event::ConfigChanged)
+        }
+        WM_TRAY => match low_word(lparam.0 as usize) {
+            NIN_SELECT | NIN_KEYSELECT => Some(Event::TrayActivated),
+            WM_CONTEXTMENU => Some(Event::TrayMenu {
+                at: POINT {
+                    x: signed(low_word(wparam.0)),
+                    y: signed(low_word(wparam.0 >> 16)),
+                },
+            }),
+            _ => None,
+        },
+        // What changed is not read from the message, since any program may send it.
+        WM_SETTINGCHANGE | WM_SYSCOLORCHANGE | WM_DISPLAYCHANGE | WM_DPICHANGED => {
+            Some(Event::AppearanceChanged)
+        }
+        _ if message == taskbar_created_message() => Some(Event::TaskbarCreated),
+        _ => None,
+    }
+}
+
+fn low_word(value: usize) -> u32 {
+    (value & 0xFFFF) as u32
+}
+
+/// Screen coordinates are negative on monitors left of or above the main one.
+fn signed(word: u32) -> i32 {
+    i32::from(word as u16 as i16)
+}

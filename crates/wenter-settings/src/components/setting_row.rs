@@ -1,0 +1,60 @@
+use gpui_kit::component::{ActiveTheme, h_flex, label::Label, v_flex};
+use gpui_kit::{prelude::*, *};
+
+/// A setting: what it is on the left, its control on the right or below.
+///
+/// GPUI Kit's own row leaves the description out of the accessibility tree.
+#[derive(IntoElement)]
+pub struct SettingRow {
+    title: &'static str,
+    detail: Option<&'static str>,
+    control: AnyElement,
+    stacked: bool,
+}
+
+impl SettingRow {
+    pub fn new(
+        title: &'static str,
+        detail: Option<&'static str>,
+        control: impl IntoElement,
+    ) -> Self {
+        Self {
+            title,
+            detail,
+            control: control.into_any_element(),
+            stacked: false,
+        }
+    }
+
+    /// Puts a wide control below the text.
+    pub fn stacked(mut self) -> Self {
+        self.stacked = true;
+        self
+    }
+}
+
+impl RenderOnce for SettingRow {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let texts = v_flex()
+            .min_w_0()
+            .text_sm()
+            .child(Label::new(self.title))
+            .when_some(self.detail, |this, detail| {
+                this.child(Label::new(detail).text_color(cx.theme().muted_foreground))
+            });
+        let row = if self.stacked {
+            v_flex().child(texts).child(self.control)
+        } else {
+            h_flex()
+                .justify_between()
+                .child(texts.flex_1())
+                .child(div().flex_shrink_0().child(self.control))
+        };
+        row.id("row")
+            .role(Role::Group)
+            .aria_label(self.title)
+            .when_some(self.detail, |this, detail| this.aria_description(detail))
+            .w_full()
+            .gap_3()
+    }
+}

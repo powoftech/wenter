@@ -1,0 +1,32 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+default-members = ["crates/wenter"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+wenter-agent = { path = "crates/wenter-agent" }
+wenter-core = { path = "crates/wenter-core" }
+wenter-process = { path = "crates/wenter-process" }
+wenter-settings = { path = "crates/wenter-settings" }
+serde = { version = "1", features = ["derive"] }
+toml = "1.2"
+thiserror = "2"
+sys-locale = "0.3"
+raw-window-handle = "0.6"
+rust-i18n = "4"
+windows = "0.101"
+windows-sys = "0.101"
+windows-registry = "0.101"
+embed-resource = "3"
+gpui-kit = { version = "=1.1.0", default-features = false, features = ["gpui-pre", "component", "assets"] }
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

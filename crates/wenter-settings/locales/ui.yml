@@ -1,0 +1,21 @@
+# Vietnamese for the GPUI Kit texts this app can show. GPUI Kit has none.
+_version: 2
+gpui_component:
+  Input:
+    Cut:
+      vi: Cắt
+    Copy:
+      vi: Sao chép
+    Paste:
+      vi: Dán
+    Select All:
+      vi: Chọn tất cả
+  TitleBar:
+    minimize:
+      vi: Thu nhỏ
+    maximize:
+      vi: Phóng to
+    restore:
+      vi: Khôi phục
+    close:
+      vi: Đóng
