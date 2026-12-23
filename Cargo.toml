@@ -35,3 +35,10 @@ lto = "fat"
 codegen-units = 1
 panic = "abort"
 strip = "symbols"
+
+# For trying changes locally: builds sooner, but the program is less optimized.
+# Published files always use `release`.
+[profile.fast]
+inherits = "release"
+lto = "thin"
+codegen-units = 16
