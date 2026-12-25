@@ -99,14 +99,16 @@ pub static TEXT: Text = Text {
         add: "Add size",
         remove: |position| format!("Remove size {position}"),
     },
-    new_windows: NewWindowsText {
-        title: "New windows",
-        center: "Center new windows",
-        center_detail: "Windows move to the center as they open.",
+    automatic: AutomaticText {
+        title: "Automatic",
+        new_windows: "Center new windows",
+        new_windows_detail: "Windows move to the center as they open.",
+        restored_windows: "Center restored windows",
+        restored_windows_detail: "Windows move to the center when they stop being maximized, unless you drag or snap them.",
         size: "Size",
         size_name: |size| match size {
-            NewWindowSize::Keep => "Keep as is",
-            NewWindowSize::First => "Size 1",
+            AutoSize::Keep => "Keep as is",
+            AutoSize::First => "Size 1",
         },
         dialogs: "Include dialogs",
         dialogs_detail: "Such as Open and Save. They always keep their size.",
@@ -124,6 +126,7 @@ pub static TEXT: Text = Text {
             AppSize::Own => "Own sizes",
         },
         new_windows: "Center new windows",
+        restored_windows: "Center restored windows",
         triggers: "Key taps and shortcuts",
         changes: |rule| {
             let size = match rule.size {
@@ -131,12 +134,14 @@ pub static TEXT: Text = Text {
                 AppSize::Keep => Some("Keeps its size".to_owned()),
                 AppSize::Own => Some(sizes(rule)),
             };
-            let new_windows = (!rule.new_windows).then(|| "New windows not centered".to_owned());
+            let automatic = match (rule.new_windows, rule.restored_windows) {
+                (true, true) => None,
+                (false, true) => Some("New windows not centered".to_owned()),
+                (true, false) => Some("Restored windows not centered".to_owned()),
+                (false, false) => Some("Not centered automatically".to_owned()),
+            };
             let triggers = (!rule.triggers).then(|| "No key taps or shortcuts".to_owned());
-            [size, new_windows, triggers]
-                .into_iter()
-                .flatten()
-                .collect()
+            [size, automatic, triggers].into_iter().flatten().collect()
         },
         show_settings: |app| format!("Show settings for {app}"),
         hide_settings: |app| format!("Hide settings for {app}"),
@@ -191,7 +196,7 @@ pub static TEXT: Text = Text {
         restore_detail: "Resets every setting in Wenter.",
         restore_button: "Restore…",
         restore_question: "Restore default settings?",
-        restore_warning: "Triggers, sizes, new windows, apps, appearance, language and start options go back to their defaults. You can’t undo this.",
+        restore_warning: "Triggers, sizes, automatic centering, apps, appearance, language and start options go back to their defaults. You can’t undo this.",
         restore_confirm: "Restore",
         restore_cancel: "Cancel",
     },

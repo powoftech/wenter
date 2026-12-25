@@ -10,9 +10,10 @@ Centers and resizes the active window on Windows 11.
   size on the window for a moment.
 - **Ctrl+Alt+Z** puts it back where it was before Wenter moved it.
 - **Ctrl+Alt+M** moves it to the next monitor, when there is one.
-- Wenter can center new windows as they open. Turn it on in settings, under **New windows**.
-- Give an app its own sizes or let it keep the one it has. Choose whether its new windows are centered and
-  whether it reacts to key taps and shortcuts.
+- Wenter can center new windows as they open, and windows that stop being maximized. Turn each on in settings,
+  under **Automatic**, and choose whether they keep their size.
+- Give an app its own sizes or let it keep the one it has. Choose whether its new and its restored
+  windows are centered and whether it reacts to key taps and shortcuts.
 - Settings open the first time you start Wenter. After that it starts in the notification area, unless you turn on **Always open settings at start**.
 - Click its icon for settings, or right-click it to pause or exit. Opening Wenter again also shows settings.
 - English and Vietnamese. It follows Windows unless you choose a language in settings.
@@ -44,6 +45,8 @@ Uninstall it in Windows Settings, under Installed apps. That keeps your settings
 
 - **New windows** show up first and then move, so you may see a short jump. Maximized, full-screen and
   snapped windows stay where they are, and so does a tab you pull out of a browser.
+- **Restored windows** move a moment after Windows restores them. They stay where they are when you drag them
+  off the top of the screen, snap them, or go to full screen. **Ctrl+Alt+Z** puts one back where Windows had it.
 - **Next monitor** hasn't been tested on a PC with several monitors yet.
 - **Pixel sizes** are real pixels of the monitor, whatever its scale, and include the title bar. Sizes that don't
   fit are cut to the screen. Some apps round or limit their size, so they can end up slightly different.

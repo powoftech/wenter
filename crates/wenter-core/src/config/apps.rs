@@ -24,6 +24,9 @@ pub struct AppRule {
     /// Center its new windows, when that is turned on.
     #[serde(default)]
     pub new_windows: bool,
+    /// Center its windows when they stop being maximized, when that is turned on.
+    #[serde(default)]
+    pub restored_windows: bool,
     /// React to key taps and shortcuts while it is in front.
     #[serde(default = "yes")]
     pub triggers: bool,
@@ -88,6 +91,7 @@ impl AppRule {
         Self {
             name,
             new_windows: false,
+            restored_windows: false,
             triggers: true,
             size: AppSize::default(),
             presets: Vec::new(),

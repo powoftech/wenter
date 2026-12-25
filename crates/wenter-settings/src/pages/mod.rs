@@ -1,7 +1,7 @@
 pub mod appearance;
 pub mod apps;
+pub mod automatic;
 pub mod general;
-pub mod new_windows;
 pub mod size;
 pub mod triggers;
 
@@ -21,7 +21,7 @@ use crate::{
 pub enum PageId {
     Triggers,
     Size,
-    NewWindows,
+    Automatic,
     Apps,
     Appearance,
     General,
@@ -31,7 +31,7 @@ impl PageId {
     pub const ALL: [Self; 6] = [
         Self::Triggers,
         Self::Size,
-        Self::NewWindows,
+        Self::Automatic,
         Self::Apps,
         Self::Appearance,
         Self::General,
@@ -41,7 +41,7 @@ impl PageId {
         match self {
             Self::Triggers => text.triggers.title,
             Self::Size => text.size.title,
-            Self::NewWindows => text.new_windows.title,
+            Self::Automatic => text.automatic.title,
             Self::Apps => text.apps.title,
             Self::Appearance => text.appearance.title,
             Self::General => text.general.title,
@@ -52,7 +52,7 @@ impl PageId {
         match self {
             Self::Triggers => IconName::Keyboard,
             Self::Size => IconName::Maximize,
-            Self::NewWindows => IconName::AppWindow,
+            Self::Automatic => IconName::AppWindow,
             Self::Apps => IconName::LayoutGrid,
             Self::Appearance => IconName::Palette,
             Self::General => IconName::Settings,
@@ -111,8 +111,21 @@ fn choice<T: Copy + PartialEq + 'static>(
     set: fn(&mut Config, T),
     cx: &App,
 ) -> SettingRow {
+    named_choice(title, title, options, disabled, get, set, cx)
+}
+
+/// A drop-down that a screen reader calls `name`, for titles that repeat.
+fn named_choice<T: Copy + PartialEq + 'static>(
+    name: impl Into<SharedString>,
+    title: &'static str,
+    options: Vec<(T, &'static str)>,
+    disabled: bool,
+    get: fn(&Config) -> T,
+    set: fn(&mut Config, T),
+    cx: &App,
+) -> SettingRow {
     let control = Choice {
-        title: title.into(),
+        title: name.into(),
         options,
         current: get(Store::config(cx)),
         disabled,

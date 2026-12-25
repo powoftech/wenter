@@ -7,9 +7,7 @@ mod vi;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    config::{
-        AccentPreset, Action, AppRule, AppSize, ModeChoice, NewWindowSize, StoreError, TapKey,
-    },
+    config::{AccentPreset, Action, AppRule, AppSize, AutoSize, ModeChoice, StoreError, TapKey},
     shortcut::{Shortcut, ShortcutError},
 };
 
@@ -45,7 +43,7 @@ pub struct Text {
     pub banner: BannerText,
     pub triggers: TriggersText,
     pub size: SizeText,
-    pub new_windows: NewWindowsText,
+    pub automatic: AutomaticText,
     pub apps: AppsText,
     pub appearance: AppearanceText,
     pub general: GeneralText,
@@ -131,12 +129,14 @@ pub struct SizeText {
     pub remove: fn(usize) -> String,
 }
 
-pub struct NewWindowsText {
+pub struct AutomaticText {
     pub title: &'static str,
-    pub center: &'static str,
-    pub center_detail: &'static str,
+    pub new_windows: &'static str,
+    pub new_windows_detail: &'static str,
+    pub restored_windows: &'static str,
+    pub restored_windows_detail: &'static str,
     pub size: &'static str,
-    pub size_name: fn(NewWindowSize) -> &'static str,
+    pub size_name: fn(AutoSize) -> &'static str,
     pub dialogs: &'static str,
     pub dialogs_detail: &'static str,
 }
@@ -151,6 +151,7 @@ pub struct AppsText {
     pub size: &'static str,
     pub size_name: fn(AppSize) -> &'static str,
     pub new_windows: &'static str,
+    pub restored_windows: &'static str,
     pub triggers: &'static str,
     /// What is different about an app, in a few words each.
     pub changes: fn(&AppRule) -> Vec<String>,

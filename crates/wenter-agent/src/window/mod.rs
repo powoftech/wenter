@@ -1,5 +1,5 @@
+pub mod auto_center;
 mod mover;
-pub mod new_windows;
 pub mod placement;
 
 #[cfg(test)]

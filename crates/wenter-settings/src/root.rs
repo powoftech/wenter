@@ -82,7 +82,7 @@ impl SettingsRoot {
             PageId::Apps => return self.apps.clone().into_any_element(),
             PageId::Triggers => self.triggers.render(&self.text.triggers, cx),
             PageId::Size => pages::size::page(&self.text.size, &self.presets, cx),
-            PageId::NewWindows => pages::new_windows::page(&self.text.new_windows, cx),
+            PageId::Automatic => pages::automatic::page(&self.text.automatic, cx),
             PageId::Appearance => pages::appearance::page(&self.text.appearance, &self.accent, cx),
             PageId::General => pages::general::page(&self.text.general, cx),
         };

@@ -44,8 +44,10 @@ pub enum Event {
     Shortcut(Action),
     /// Another window came to the front.
     Foreground(Target),
-    /// Time to look at new windows again.
-    CheckNewWindows,
+    /// The window in front, or another one of its thread, moved.
+    WindowChanged(Target),
+    /// Time to look again at windows that may get centered.
+    CheckWindows,
     ConfigChanged,
     TrayActivated,
     TrayMenu {
@@ -114,7 +116,7 @@ impl EventWindow {
         unsafe { SetTimer(Some(self.0), CONFIG_TIMER, CONFIG_SETTLE_MS, None) };
     }
 
-    /// Raises [`Event::CheckNewWindows`] over and over until turned off.
+    /// Raises [`Event::CheckWindows`] over and over until turned off.
     pub fn repeat_checks(&self, every_ms: Option<u32>) {
         // SAFETY: the window is alive and belongs to this thread.
         unsafe {
@@ -198,7 +200,7 @@ fn translate(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Opti
             let _ = unsafe { KillTimer(Some(window), CONFIG_TIMER) };
             Some(Event::ConfigChanged)
         }
-        WM_TIMER if wparam.0 == CHECK_TIMER => Some(Event::CheckNewWindows),
+        WM_TIMER if wparam.0 == CHECK_TIMER => Some(Event::CheckWindows),
         WM_TRAY => match low_word(lparam.0 as usize) {
             NIN_SELECT | NIN_KEYSELECT => Some(Event::TrayActivated),
             WM_CONTEXTMENU => Some(Event::TrayMenu {

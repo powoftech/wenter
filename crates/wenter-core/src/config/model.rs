@@ -28,6 +28,7 @@ pub struct Config {
     pub next_monitor: ShortcutTrigger,
     pub size: Size,
     pub new_windows: NewWindows,
+    pub restored_windows: RestoredWindows,
     pub appearance: Appearance,
     pub general: General,
     pub apps: Vec<AppRule>,
@@ -64,14 +65,23 @@ pub struct ShortcutTrigger {
 #[serde(default)]
 pub struct NewWindows {
     pub enabled: bool,
-    pub size: NewWindowSize,
+    pub size: AutoSize,
     /// Windows that belong to another one. They always keep their size.
     pub dialogs: bool,
 }
 
+/// Centering windows when they stop being maximized.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RestoredWindows {
+    pub enabled: bool,
+    pub size: AutoSize,
+}
+
+/// The size of a window that is centered without being asked to.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum NewWindowSize {
+pub enum AutoSize {
     #[default]
     Keep,
     /// The first of the size presets.
@@ -120,6 +130,7 @@ impl Default for Config {
             next_monitor: ShortcutTrigger::on(NEXT_MONITOR_KEYS),
             size: Size::default(),
             new_windows: NewWindows::default(),
+            restored_windows: RestoredWindows::default(),
             appearance: Appearance::default(),
             general: General::default(),
             apps: Vec::new(),

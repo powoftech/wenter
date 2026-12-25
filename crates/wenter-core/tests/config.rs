@@ -3,8 +3,8 @@ use std::{fs, path::PathBuf};
 use wenter_core::{
     config::{
         self, AccentChoice, AccentPreset, Action, AppLocation, AppName, AppRule, Appearance,
-        Config, ModeChoice, NewWindowSize, NewWindows, Preset, Rgb, SidebarState, StoreError,
-        TapKey,
+        AutoSize, Config, ModeChoice, NewWindows, Occasion, Preset, RestoredWindows, Rgb,
+        SidebarState, StoreError, TapKey,
     },
     shortcut::{Shortcut, ShortcutError},
     text::LanguageChoice,
@@ -202,7 +202,8 @@ fn settings_from_0_1_0_load_as_they_are() {
     assert_eq!(loaded.undo, new.undo);
     assert_eq!(loaded.next_monitor, new.next_monitor);
     assert_eq!(loaded.new_windows, NewWindows::default());
-    assert!(!loaded.new_windows.enabled, "nothing moves unasked");
+    assert_eq!(loaded.restored_windows, RestoredWindows::default());
+    assert!(!loaded.centers_automatically(), "nothing moves unasked");
     assert!(loaded.apps.is_empty());
 }
 
@@ -243,7 +244,7 @@ fn app_rules_load_save_and_match_like_windows() {
          [[apps]]\nname = \"game.exe\"\nnew_windows = true\ntriggers = false\n",
     );
     let loaded = config::load(&file.0).unwrap();
-    assert_eq!(loaded.new_windows.size, NewWindowSize::First);
+    assert_eq!(loaded.new_windows.size, AutoSize::First);
     let names: Vec<_> = loaded.apps.iter().map(|rule| rule.name.as_str()).collect();
     assert_eq!(names, ["Chrome.exe", "game.exe"]);
     let chrome = loaded.app(&AppName::new("chrome.EXE")).unwrap();
@@ -359,4 +360,35 @@ fn only_places_on_this_pc_are_looked_up() {
     let apps = config::load(&file.0).unwrap().apps;
     assert_eq!(apps[0].location, None, "the rule stays");
     assert_eq!(apps[1].location, AppLocation::program(r"C:\b.exe"));
+}
+
+#[test]
+fn automatic_centering_follows_each_occasion_and_app() {
+    let file = TempFile::with(
+        "automatic",
+        "[new_windows]\nenabled = true\n[restored_windows]\nenabled = true\nsize = \"first\"\n\
+         [[apps]]\nname = \"listed.exe\"\n\
+         [[apps]]\nname = \"new.exe\"\nnew_windows = true\n\
+         [[apps]]\nname = \"restored.exe\"\nrestored_windows = true\nsize = \"keep\"\n",
+    );
+    let mut config = config::load(&file.0).unwrap();
+    config::save(&file.0, &config).unwrap();
+    assert_eq!(config::load(&file.0).unwrap(), config);
+    // Whether windows are resized, or `None` when they are left alone.
+    let resizes = |config: &Config, name| {
+        [Occasion::Opened, Occasion::Restored].map(|occasion| {
+            config
+                .automatic_size(occasion, config.app(&AppName::new(name)))
+                .map(|size| size.resize)
+        })
+    };
+    assert_eq!(resizes(&config, "other.exe"), [Some(false), Some(true)]);
+    assert_eq!(resizes(&config, "listed.exe"), [None, None]);
+    assert_eq!(resizes(&config, "new.exe"), [Some(false), None]);
+    assert_eq!(resizes(&config, "restored.exe"), [None, Some(false)]);
+    config.size.resize = false;
+    assert_eq!(resizes(&config, "other.exe"), [Some(false), Some(false)]);
+    config.restored_windows.enabled = false;
+    assert_eq!(resizes(&config, "other.exe"), [Some(false), None]);
+    assert!(config.centers_automatically());
 }

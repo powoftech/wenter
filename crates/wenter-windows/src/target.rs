@@ -73,6 +73,17 @@ impl Target {
         unsafe { IsZoomed(self.0).as_bool() }
     }
 
+    pub fn is_minimized(self) -> bool {
+        // SAFETY: a stale handle returns false.
+        unsafe { IsIconic(self.0).as_bool() }
+    }
+
+    /// The thread that made the window. Zero once it is closed.
+    pub fn thread(self) -> u32 {
+        // SAFETY: a stale handle gives zero.
+        unsafe { GetWindowThreadProcessId(self.0, None) }
+    }
+
     /// The rectangle Windows moves, including invisible borders.
     pub fn outer_rect(self) -> Option<Rect> {
         let mut rect = RECT::default();
@@ -150,9 +161,9 @@ impl Target {
             cbSize: size_of::<GUITHREADINFO>() as u32,
             ..Default::default()
         };
+        let thread = self.thread();
         // SAFETY: `info` is valid for writes and has its size set.
         unsafe {
-            let thread = GetWindowThreadProcessId(self.0, None);
             thread != 0
                 && GetGUIThreadInfo(thread, &mut info).is_ok()
                 && info.flags.contains(GUI_INMOVESIZE)
@@ -199,9 +210,9 @@ impl Target {
 
     /// On screen and working, so it can be moved.
     pub fn is_ready(self) -> bool {
-        // SAFETY: a stale handle makes these return false.
-        let usable = unsafe { !IsIconic(self.0).as_bool() && !IsHungAppWindow(self.0).as_bool() };
-        usable && self.is_visible() && !self.is_cloaked()
+        // SAFETY: a stale handle returns false.
+        let hung = unsafe { IsHungAppWindow(self.0).as_bool() };
+        !hung && !self.is_minimized() && self.is_visible() && !self.is_cloaked()
     }
 
     /// An ordinary window that isn't covering the whole screen.

@@ -154,6 +154,13 @@ impl AppsPage {
             ))
             .row(app_switch(
                 name,
+                text.restored_windows,
+                |rule| rule.restored_windows,
+                |rule, on| rule.restored_windows = on,
+                cx,
+            ))
+            .row(app_switch(
+                name,
                 text.triggers,
                 |rule| rule.triggers,
                 |rule, on| rule.triggers = on,

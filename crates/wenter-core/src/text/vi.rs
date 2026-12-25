@@ -99,14 +99,16 @@ pub static TEXT: Text = Text {
         add: "Thêm kích thước",
         remove: |position| format!("Xóa kích thước {position}"),
     },
-    new_windows: NewWindowsText {
-        title: "Cửa sổ mới",
-        center: "Căn giữa cửa sổ mới",
-        center_detail: "Cửa sổ tự ra giữa màn hình khi mở.",
+    automatic: AutomaticText {
+        title: "Tự động",
+        new_windows: "Căn giữa cửa sổ mới",
+        new_windows_detail: "Cửa sổ tự ra giữa màn hình khi mở.",
+        restored_windows: "Căn giữa cửa sổ được khôi phục",
+        restored_windows_detail: "Cửa sổ tự ra giữa màn hình khi không còn phóng to, trừ khi bạn kéo hoặc đưa nó vào cạnh màn hình.",
         size: "Kích thước",
         size_name: |size| match size {
-            NewWindowSize::Keep => "Giữ nguyên",
-            NewWindowSize::First => "Kích thước 1",
+            AutoSize::Keep => "Giữ nguyên",
+            AutoSize::First => "Kích thước 1",
         },
         dialogs: "Tính cả hộp thoại",
         dialogs_detail: "Chẳng hạn Mở và Lưu. Hộp thoại luôn giữ nguyên kích thước.",
@@ -124,6 +126,7 @@ pub static TEXT: Text = Text {
             AppSize::Own => "Kích thước riêng",
         },
         new_windows: "Căn giữa cửa sổ mới",
+        restored_windows: "Căn giữa cửa sổ được khôi phục",
         triggers: "Nhấn phím liên tiếp và phím tắt",
         changes: |rule| {
             let size = match rule.size {
@@ -131,12 +134,14 @@ pub static TEXT: Text = Text {
                 AppSize::Keep => Some("Giữ nguyên kích thước".to_owned()),
                 AppSize::Own => Some(sizes(rule)),
             };
-            let new_windows = (!rule.new_windows).then(|| "Không căn giữa cửa sổ mới".to_owned());
+            let automatic = match (rule.new_windows, rule.restored_windows) {
+                (true, true) => None,
+                (false, true) => Some("Không căn giữa cửa sổ mới".to_owned()),
+                (true, false) => Some("Không căn giữa cửa sổ được khôi phục".to_owned()),
+                (false, false) => Some("Không tự căn giữa".to_owned()),
+            };
             let triggers = (!rule.triggers).then(|| "Không nhận phím kích hoạt".to_owned());
-            [size, new_windows, triggers]
-                .into_iter()
-                .flatten()
-                .collect()
+            [size, automatic, triggers].into_iter().flatten().collect()
         },
         show_settings: |app| format!("Hiện cài đặt của {app}"),
         hide_settings: |app| format!("Ẩn cài đặt của {app}"),
@@ -191,7 +196,7 @@ pub static TEXT: Text = Text {
         restore_detail: "Đặt lại mọi cài đặt của Wenter.",
         restore_button: "Khôi phục…",
         restore_question: "Khôi phục cài đặt mặc định?",
-        restore_warning: "Cách kích hoạt, kích thước, cửa sổ mới, ứng dụng, giao diện, ngôn ngữ và tùy chọn khởi động sẽ trở về mặc định. Bạn không thể hoàn tác.",
+        restore_warning: "Cách kích hoạt, kích thước, tự động căn giữa, ứng dụng, giao diện, ngôn ngữ và tùy chọn khởi động sẽ trở về mặc định. Bạn không thể hoàn tác.",
         restore_confirm: "Khôi phục",
         restore_cancel: "Hủy",
     },

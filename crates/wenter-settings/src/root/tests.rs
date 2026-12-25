@@ -6,8 +6,8 @@ use gpui_kit::{
 };
 use wenter_core::{
     config::{
-        self, AccentChoice, AccentPreset, Action, AppName, AppRule, AppSize, Config, Preset,
-        SidebarState, Unit,
+        self, AccentChoice, AccentPreset, Action, AppName, AppRule, AppSize, AutoSize, Config,
+        Preset, SidebarState, Unit,
     },
     text::LanguageChoice,
 };
@@ -476,13 +476,17 @@ async fn apps_can_be_changed_and_removed(cx: &mut TestAppContext) {
             .within(("group", 2_usize))
             .within(("item", 3_usize))
             .click("switch", cx);
+        window
+            .within(("group", 2_usize))
+            .within(("item", 4_usize))
+            .click("switch", cx);
         let rules: Vec<_> = harness
             .saved()
             .apps
             .iter()
-            .map(|rule| (rule.new_windows, rule.triggers))
+            .map(|rule| (rule.new_windows, rule.restored_windows, rule.triggers))
             .collect();
-        assert_eq!(rules, [(true, true), (false, false)]);
+        assert_eq!(rules, [(true, false, true), (false, true, false)]);
         window.within(("group", 1_usize)).click("remove-app", cx);
         assert_eq!(harness.saved().apps.len(), 1);
         window.render_frame(cx);
@@ -492,22 +496,47 @@ async fn apps_can_be_changed_and_removed(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-async fn options_for_new_windows_need_the_switch(cx: &mut TestAppContext) {
-    let harness = Harness::open_settings("new-windows", cx).await;
+async fn options_for_automatic_centering_need_their_switch(cx: &mut TestAppContext) {
+    let harness = Harness::open_settings("automatic", cx).await;
     let new_windows = || harness.saved().new_windows;
     cx.update_window(harness.window, |_, window, cx| {
         window.render_frame(cx);
-        window.click(page_item(PageId::NewWindows), cx);
+        window.click(page_item(PageId::Automatic), cx);
         window.render_frame(cx);
-        window.within(("item", 2_usize)).click("switch", cx);
+        let click = |window: &mut Window, cx: &mut gpui_kit::App, group: usize, item: usize| {
+            window
+                .within(("group", group))
+                .within(("item", item))
+                .click("switch", cx);
+            window.render_frame(cx);
+        };
+        click(window, cx, 0, 2);
         assert!(!new_windows().dialogs, "it is disabled");
-        window.within(("item", 0_usize)).click("switch", cx);
+        click(window, cx, 0, 0);
         assert!(new_windows().enabled);
-        window.render_frame(cx);
-        window.within(("item", 2_usize)).click("switch", cx);
+        assert!(!harness.saved().restored_windows.enabled);
+        click(window, cx, 0, 2);
         assert!(new_windows().dialogs);
+        click(window, cx, 1, 0);
+        assert!(harness.saved().restored_windows.enabled);
+        window
+            .within(("group", 1_usize))
+            .within(("item", 1_usize))
+            .click("choice", cx);
     })
     .unwrap();
+    for key in ["down", "down", "enter"] {
+        cx.run_until_parked();
+        cx.update_window(harness.window, |_, window, cx| {
+            window.render_frame(cx);
+            window.press(key, cx);
+        })
+        .unwrap();
+    }
+    cx.run_until_parked();
+    let saved = harness.saved();
+    assert_eq!(saved.restored_windows.size, AutoSize::First);
+    assert_eq!(saved.new_windows.size, AutoSize::Keep);
 }
 
 #[gpui_kit::test]

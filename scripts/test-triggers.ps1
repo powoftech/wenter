@@ -66,6 +66,17 @@ function Test-NewWindow {
         [Math]::Abs($middle - $work.Left - $work.Width / 2) -le 2 -and $new.Width -eq 400
     } finally { $new.Close(); $form.Activate(); Wait-Events 150 }
 }
+# Maximizes the test window over a place in the corner, restores it and says
+# whether it moved to the center with the size it had.
+function Test-RestoredWindow {
+    $form.Location = '0, 0'; Wait-Events 100
+    $size = $form.Size
+    $form.WindowState = 'Maximized'; Wait-Events 500
+    $form.WindowState = 'Normal'; Wait-Events 500
+    $work = [Windows.Forms.Screen]::FromHandle($form.Handle).WorkingArea
+    $middle = $form.Left + $form.Width / 2
+    [Math]::Abs($middle - $work.Left - $work.Width / 2) -le 2 -and $form.Size -eq $size
+}
 $script:failed = 0
 function Assert-That([string]$Name, [bool]$Passed) {
     if ($Passed) { "ok    $Name" } else { $script:failed++; "FAIL  $Name" }
@@ -118,9 +129,17 @@ try {
     $on = "[new_windows]`nenabled = true"
     Set-Settings 55 $on; Wait-Events 600
     Assert-That 'new windows are centered and keep their size when turned on' (Test-NewWindow)
+    Assert-That 'restored windows stay put by default' (-not (Test-RestoredWindow))
+    $restored = "[restored_windows]`nenabled = true"
+    Set-Settings 55 $restored; Wait-Events 600
+    Assert-That 'restored windows are centered and keep their size when turned on' (Test-RestoredWindow)
+    Send-Shortcut $Z
+    Assert-That 'undo returns a restored window to its old place' ($form.Left -eq 0 -and $form.Top -eq 0)
     $app = [IO.Path]::GetFileName((Get-Process -Id $PID).Path)
     Set-Settings 55 "$on`n[[apps]]`nname = `"$app`"`ntriggers = false"; Wait-Events 600
     Assert-That 'an excluded app keeps its new windows' (-not (Test-NewWindow))
+    Set-Settings 55 "$restored`n[[apps]]`nname = `"$app`"`ntriggers = false"; Wait-Events 600
+    Assert-That 'an excluded app keeps its restored windows' (-not (Test-RestoredWindow))
     $before = Get-Percent
     Send-Shortcut
     Assert-Percent 'an excluded app ignores the shortcut' $before

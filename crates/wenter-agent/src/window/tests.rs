@@ -8,7 +8,7 @@ use std::{
 };
 
 use wenter_core::{
-    config::{AppRule, AppSize, Config, ModeChoice, Preset, Size},
+    config::{AppRule, AppSize, Config, ModeChoice, Occasion, Preset, Size},
     geometry::{Extent, Rect},
     history::History,
 };
@@ -28,8 +28,8 @@ use windows::{
 use crate::{event_window::pump_messages, shell::size_label};
 
 use super::{
-    new_windows::{CHECK_MS, NewWindows},
-    placement,
+    auto_center::{AutoCenter, CHECK_MS},
+    placement::{self, Step},
 };
 
 /// Fits on small screens, such as those of build servers.
@@ -146,7 +146,7 @@ fn resizable_windows_step_through_presets() {
     let work = target.monitor().unwrap().work.extent();
     let (size, mut history) = (presets(&[90, 75]), History::default());
     for percent in [90, 75, 90] {
-        placement::center(target, &size, &mut history).unwrap();
+        placement::center(target, &size, Step::Next, &mut history).unwrap();
         let expected = Preset::percent(percent, percent).extent(work);
         assert_eq!(assert_centered(target), expected, "{percent}%");
     }
@@ -162,14 +162,14 @@ fn pixel_sizes_are_exact_and_fit_on_the_screen() {
         ..Size::default()
     };
     let mut history = History::default();
-    let used = placement::center(target, &size, &mut history).unwrap();
+    let used = placement::center(target, &size, Step::Next, &mut history).unwrap();
     assert_eq!(used, Some(Preset::pixels(640, 480)));
     let expected = Extent {
         width: 640,
         height: 480,
     };
     assert_eq!(assert_centered(target), expected);
-    placement::center(target, &size, &mut history).unwrap();
+    placement::center(target, &size, Step::Next, &mut history).unwrap();
     assert_eq!(assert_centered(target), work);
 }
 
@@ -185,7 +185,7 @@ fn windows_follow_the_rule_for_their_app() {
     config.apps.push(rule);
     let center = |config: &Config| {
         let size = config.size_for(config.app(&target.app().unwrap()));
-        placement::center(target, &size, &mut History::default()).unwrap();
+        placement::center(target, &size, Step::Next, &mut History::default()).unwrap();
         assert_centered(target)
     };
     let own = Preset::percent(50, 40).extent(work);
@@ -201,11 +201,11 @@ fn maximized_windows_are_restored_to_the_first_preset() {
     let window = TestWindow::new(WS_OVERLAPPEDWINDOW);
     let target = window.target();
     let (size, mut history) = (presets(&[90, 75]), History::default());
-    placement::center(target, &size, &mut history).unwrap();
+    placement::center(target, &size, Step::Next, &mut history).unwrap();
     // SAFETY: created on this thread.
     let _ = unsafe { ShowWindow(window.0, SW_MAXIMIZE) };
     assert!(target.is_maximized());
-    placement::center(target, &size, &mut history).unwrap();
+    placement::center(target, &size, Step::Next, &mut history).unwrap();
     assert!(!target.is_maximized());
     let work = target.monitor().unwrap().work.extent();
     assert_eq!(
@@ -220,11 +220,11 @@ fn fixed_size_windows_keep_their_size_unless_forced() {
     let target = window.target();
     let (mut size, mut history) = (presets(&[90]), History::default());
     let before = target.visible_rect().unwrap().extent();
-    placement::center(target, &size, &mut history).unwrap();
+    placement::center(target, &size, Step::Next, &mut history).unwrap();
     assert_eq!(assert_centered(target), before);
 
     size.force_non_resizable = true;
-    placement::center(target, &size, &mut history).unwrap();
+    placement::center(target, &size, Step::Next, &mut history).unwrap();
     assert_ne!(assert_centered(target), before);
 }
 
@@ -239,11 +239,11 @@ fn minimum_sizes_stay_centered_and_still_cycle() {
         ..Size::default()
     };
     let mut history = History::default();
-    placement::center(target, &size, &mut history).unwrap();
+    placement::center(target, &size, Step::Next, &mut history).unwrap();
     let small: Rect = target.outer_rect().unwrap();
     assert_eq!(small.extent().width, MINIMUM);
     assert_centered(target);
-    placement::center(target, &size, &mut history).unwrap();
+    placement::center(target, &size, Step::Next, &mut history).unwrap();
     assert!(assert_centered(target).width > MINIMUM);
 }
 
@@ -260,7 +260,7 @@ fn maximized_windows_go_straight_to_the_center() {
     let old = target.outer_rect().unwrap();
     maximize(&window);
     PLACES.take();
-    placement::center(target, &presets(&[50]), &mut History::default()).unwrap();
+    placement::center(target, &presets(&[50]), Step::Next, &mut History::default()).unwrap();
     let last = target.outer_rect().unwrap();
     let places = PLACES.take();
     assert!(
@@ -284,7 +284,7 @@ fn maximized_windows_keep_the_size_they_return_to() {
         resize: false,
         ..Size::default()
     };
-    placement::center(target, &size, &mut History::default()).unwrap();
+    placement::center(target, &size, Step::Next, &mut History::default()).unwrap();
     assert_centered(target);
     assert_eq!(target.outer_rect().unwrap().extent(), before);
 }
@@ -298,11 +298,11 @@ fn undo_returns_to_the_exact_old_place() {
     placement::undo(target, &mut history).unwrap();
     assert_eq!(target.outer_rect(), before, "nothing to undo");
     for _ in 0..2 {
-        placement::center(target, &size, &mut history).unwrap();
+        placement::center(target, &size, Step::Next, &mut history).unwrap();
     }
     placement::undo(target, &mut history).unwrap();
     assert_eq!(target.outer_rect(), before);
-    placement::center(target, &size, &mut history).unwrap();
+    placement::center(target, &size, Step::Next, &mut history).unwrap();
     let work = target.monitor().unwrap().work.extent();
     assert_eq!(
         assert_centered(target),
@@ -317,7 +317,7 @@ fn undo_maximizes_again_and_keeps_the_place_below() {
     maximize(&window);
     let before = target.placement();
     let mut history = History::default();
-    placement::center(target, &presets(&[50]), &mut history).unwrap();
+    placement::center(target, &presets(&[50]), Step::Next, &mut history).unwrap();
     assert!(!target.is_maximized());
     placement::undo(target, &mut history).unwrap();
     assert!(target.is_maximized());
@@ -330,7 +330,7 @@ fn undo_works_after_someone_maximized_a_centered_window() {
     let target = window.target();
     let before = target.placement();
     let mut history = History::default();
-    placement::center(target, &presets(&[50]), &mut history).unwrap();
+    placement::center(target, &presets(&[50]), Step::Next, &mut history).unwrap();
     maximize(&window);
     placement::undo(target, &mut history).unwrap();
     assert_eq!(target.placement(), before);
@@ -367,12 +367,20 @@ fn a_busy_window_is_noticed_quickly() {
     assert!(TestWindow::new(WS_OVERLAPPEDWINDOW).target().responds());
 }
 
-/// Lets new windows settle, as the agent's timer does. Returns those to center.
-fn settle(new_windows: &mut NewWindows, dialogs: bool) -> Vec<Target> {
+/// Follows windows as the agent does with both options on.
+fn auto_center() -> AutoCenter {
+    let mut config = Config::default();
+    config.new_windows.enabled = true;
+    config.restored_windows.enabled = true;
+    AutoCenter::starting_now(&config)
+}
+
+/// Lets windows settle, as the agent's timer does. Returns those to center.
+fn settle(auto_center: &mut AutoCenter, dialogs: bool) -> Vec<(Target, Occasion)> {
     let mut ready = Vec::new();
-    while new_windows.is_waiting() {
+    while auto_center.is_waiting() {
         thread::sleep(Duration::from_millis(CHECK_MS.into()));
-        ready.extend(new_windows.check(dialogs));
+        ready.extend(auto_center.check(dialogs));
     }
     ready
 }
@@ -380,18 +388,19 @@ fn settle(new_windows: &mut NewWindows, dialogs: bool) -> Vec<Target> {
 #[test]
 fn only_windows_opened_later_are_new_and_only_once() {
     let old = TestWindow::new(WS_OVERLAPPEDWINDOW);
-    let mut new_windows = NewWindows::starting_now();
+    let mut auto_center = auto_center();
     let new = TestWindow::new(WS_OVERLAPPEDWINDOW);
-    assert!(!new_windows.on_foreground(old.target()));
-    assert!(new_windows.on_foreground(new.target()));
-    assert!(!new_windows.on_foreground(new.target()));
-    assert_eq!(settle(&mut new_windows, false), [new.target()]);
-    assert!(!new_windows.on_foreground(new.target()));
+    assert!(!auto_center.on_foreground(old.target()));
+    assert!(auto_center.on_foreground(new.target()));
+    assert!(!auto_center.on_foreground(new.target()));
+    let ready = settle(&mut auto_center, false);
+    assert_eq!(ready, [(new.target(), Occasion::Opened)]);
+    assert!(!auto_center.on_foreground(new.target()));
 }
 
 #[test]
 fn windows_that_would_be_disturbed_are_left_alone() {
-    let mut new_windows = NewWindows::starting_now();
+    let mut all_but_dialogs = auto_center();
     let main = TestWindow::new(WS_OVERLAPPEDWINDOW);
     let maximized = TestWindow::new(WS_OVERLAPPEDWINDOW);
     maximize(&maximized);
@@ -399,28 +408,148 @@ fn windows_that_would_be_disturbed_are_left_alone() {
     let dialog = TestWindow::with_owner(WS_POPUP | WS_CAPTION, Some(main.0));
     let closed = TestWindow::new(WS_OVERLAPPEDWINDOW);
     for window in [&main, &maximized, &popup, &dialog, &closed] {
-        assert!(new_windows.on_foreground(window.target()));
+        assert!(all_but_dialogs.on_foreground(window.target()));
     }
     drop(closed);
-    assert_eq!(settle(&mut new_windows, false), [main.target()]);
+    let ready = settle(&mut all_but_dialogs, false);
+    assert_eq!(ready, [(main.target(), Occasion::Opened)]);
 
-    let mut with_dialogs = NewWindows::starting_now();
+    let mut with_dialogs = auto_center();
     let dialog = TestWindow::with_owner(WS_POPUP | WS_CAPTION, Some(main.0));
     with_dialogs.on_foreground(dialog.target());
-    assert_eq!(settle(&mut with_dialogs, true), [dialog.target()]);
+    let ready = settle(&mut with_dialogs, true);
+    assert_eq!(ready, [(dialog.target(), Occasion::Opened)]);
 }
 
 #[test]
 fn a_window_that_is_still_moving_is_waited_for() {
-    let mut new_windows = NewWindows::starting_now();
+    let mut auto_center = auto_center();
     let window = TestWindow::new(WS_OVERLAPPEDWINDOW);
-    new_windows.on_foreground(window.target());
+    auto_center.on_foreground(window.target());
     for step in 0..4 {
         // SAFETY: created on this thread.
         unsafe { MoveWindow(window.0, 50 + 10 * step, 50, 400, 300, false).unwrap() };
-        assert!(new_windows.check(false).is_empty(), "step {step}");
+        assert!(auto_center.check(false).is_empty(), "step {step}");
     }
-    assert_eq!(settle(&mut new_windows, false), [window.target()]);
+    let ready = settle(&mut auto_center, false);
+    assert_eq!(ready, [(window.target(), Occasion::Opened)]);
+}
+
+fn show(window: &TestWindow, how: SHOW_WINDOW_CMD) {
+    // SAFETY: created on this thread.
+    let _ = unsafe { ShowWindow(window.0, how) };
+}
+
+/// A maximized window in front that isn't new.
+fn maximized_in_front() -> (TestWindow, AutoCenter) {
+    let window = TestWindow::new(WS_OVERLAPPEDWINDOW);
+    maximize(&window);
+    let mut auto_center = auto_center();
+    assert!(!auto_center.on_foreground(window.target()));
+    (window, auto_center)
+}
+
+#[test]
+fn a_restored_window_is_noticed_once_and_keeps_its_size() {
+    let (window, mut auto_center) = maximized_in_front();
+    let target = window.target();
+    assert!(!auto_center.on_change(target), "still maximized");
+    show(&window, SW_RESTORE);
+    let before = target.outer_rect().unwrap().extent();
+    assert!(auto_center.on_change(target));
+    assert!(!auto_center.on_change(target));
+    let ready = settle(&mut auto_center, false);
+    assert_eq!(ready, [(target, Occasion::Restored)]);
+
+    let size = Size {
+        resize: false,
+        ..Size::default()
+    };
+    placement::center(target, &size, Step::First, &mut History::default()).unwrap();
+    assert_centered(target);
+    assert_eq!(target.outer_rect().unwrap().extent(), before);
+    assert!(!auto_center.on_change(target));
+}
+
+#[test]
+fn a_window_minimized_from_maximized_is_not_restored_yet() {
+    let (window, mut auto_center) = maximized_in_front();
+    show(&window, SW_SHOWMINNOACTIVE);
+    assert!(!auto_center.on_change(window.target()));
+    maximize(&window);
+    assert!(!auto_center.on_change(window.target()));
+    show(&window, SW_RESTORE);
+    assert!(auto_center.on_change(window.target()));
+}
+
+#[test]
+fn a_window_that_covers_the_screen_after_all_is_left_alone() {
+    // Maximized again.
+    let (window, mut auto_center) = maximized_in_front();
+    show(&window, SW_RESTORE);
+    assert!(auto_center.on_change(window.target()));
+    maximize(&window);
+    assert_eq!(settle(&mut auto_center, false), []);
+
+    // Full screen, as browsers do it.
+    let (window, mut auto_center) = maximized_in_front();
+    let full = window.target().monitor().unwrap().full;
+    show(&window, SW_RESTORE);
+    assert!(auto_center.on_change(window.target()));
+    // SAFETY: created on this thread.
+    unsafe {
+        SetWindowLongPtrW(window.0, GWL_STYLE, (WS_POPUP | WS_VISIBLE).0 as isize);
+        let Extent { width, height } = full.extent();
+        MoveWindow(window.0, full.left, full.top, width, height, false).unwrap();
+    }
+    assert_eq!(settle(&mut auto_center, false), []);
+}
+
+#[test]
+fn what_a_trigger_does_is_no_restoring() {
+    let window = TestWindow::new(WS_OVERLAPPEDWINDOW);
+    let target = window.target();
+    let before = target.outer_rect();
+    let mut history = History::default();
+    placement::center(target, &presets(&[50]), Step::Next, &mut history).unwrap();
+    maximize(&window);
+    let mut auto_center = auto_center();
+    auto_center.on_foreground(target);
+    placement::undo(target, &mut history).unwrap();
+    auto_center.leave_alone(target);
+    assert!(!auto_center.on_change(target));
+    assert_eq!(target.outer_rect(), before);
+
+    // A trigger also comes before a window that is still waiting.
+    maximize(&window);
+    auto_center.on_change(target);
+    show(&window, SW_RESTORE);
+    assert!(auto_center.on_change(target));
+    auto_center.leave_alone(target);
+    assert!(!auto_center.is_waiting());
+}
+
+#[test]
+fn automatic_centering_never_skips_a_size() {
+    let window = TestWindow::new(WS_OVERLAPPEDWINDOW);
+    let target = window.target();
+    let work = target.monitor().unwrap().work.extent();
+    let (size, mut history) = (presets(&[90, 75, 60]), History::default());
+    let mut center = |size: &Size, step| {
+        placement::center(target, size, step, &mut history).unwrap();
+        assert_centered(target)
+    };
+    let percent = |percent| Preset::percent(percent, percent).extent(work);
+    for _ in 0..2 {
+        assert_eq!(center(&size, Step::First), percent(90));
+    }
+    assert_eq!(center(&size, Step::Next), percent(75));
+    let keep = Size {
+        resize: false,
+        ..size.clone()
+    };
+    assert_eq!(center(&keep, Step::First), percent(75));
+    assert_eq!(center(&size, Step::Next), percent(60), "it kept its step");
 }
 
 /// The size labels of this thread.

@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use wenter_core::{
-    config::{self, Action, AppRule, Config, NewWindowSize, Preset, Size, StoreError},
+    config::{self, Action, AppRule, Config, Preset, Size, StoreError},
     history::History,
     tap::{KeyEvent, TapDetector},
     text::Text,
@@ -19,9 +19,9 @@ use windows::{
 use crate::{
     event_window::{self, Event, EventWindow},
     input::{
-        foreground::ForegroundWatch,
         hotkeys::Hotkeys,
         raw_input::{self, Device, RawInput},
+        window_events::WindowWatch,
     },
     shell::{
         menu::{self, Command},
@@ -29,8 +29,8 @@ use crate::{
         tray::{self, Tray},
     },
     window::{
-        new_windows::{self, NewWindows},
-        placement,
+        auto_center::{self, AutoCenter},
+        placement::{self, Step},
     },
 };
 
@@ -60,8 +60,8 @@ struct App {
     history: History,
     /// More than one monitor is connected.
     has_next_monitor: bool,
-    /// Set while new windows are centered.
-    new_windows: Option<(ForegroundWatch, NewWindows)>,
+    /// Set while windows are centered without being asked to.
+    auto_center: Option<(WindowWatch, AutoCenter)>,
     paused: bool,
     exiting: bool,
     /// Settings open as soon as there is a taskbar.
@@ -90,7 +90,7 @@ impl App {
             hears_mouse: false,
             history: History::default(),
             has_next_monitor: Monitor::count() > 1,
-            new_windows: None,
+            auto_center: None,
             paused: false,
             exiting: false,
             settings_wait: config::opens_settings_at_start(&config_path, &config),
@@ -114,7 +114,8 @@ impl App {
             Event::Input { input, at_ms } => self.on_input(input, at_ms),
             Event::Shortcut(action) => self.act_on_foreground_window(action),
             Event::Foreground(target) => self.on_foreground(target),
-            Event::CheckNewWindows => self.check_new_windows(),
+            Event::WindowChanged(target) => self.on_window_changed(target),
+            Event::CheckWindows => self.center_ready_windows(),
             Event::ConfigChanged => self.reload_config(),
             Event::TrayActivated => self.open_settings(),
             Event::TrayMenu { at } => self.show_menu(at),
@@ -160,11 +161,14 @@ impl App {
         let size = &self.config.size_for(rule);
         let history = &mut self.history;
         let result = match action {
-            Action::Center => placement::center(target, size, history)
+            Action::Center => placement::center(target, size, Step::Next, history)
                 .map(|preset| self.show_size(target, preset)),
             Action::Undo => placement::undo(target, history),
             Action::NextMonitor => placement::move_to_next_monitor(target, size, history),
         };
+        if let Some((_, auto_center)) = &mut self.auto_center {
+            auto_center.leave_alone(target);
+        }
         if let Err(error) = result
             && error.code() == E_ACCESSDENIED
         {
@@ -191,39 +195,40 @@ impl App {
     }
 
     fn on_foreground(&mut self, target: Target) {
-        if let Some((_, new_windows)) = &mut self.new_windows
-            && new_windows.on_foreground(target)
+        if let Some((_, auto_center)) = &mut self.auto_center
+            && auto_center.on_foreground(target)
         {
-            self.window.repeat_checks(Some(new_windows::CHECK_MS));
+            self.window.repeat_checks(Some(auto_center::CHECK_MS));
         }
     }
 
-    fn check_new_windows(&mut self) {
-        let settings = &self.config.new_windows;
-        let ready = match &mut self.new_windows {
-            Some((_, new_windows)) => new_windows.check(settings.dialogs),
-            None => Vec::new(),
+    fn on_window_changed(&mut self, target: Target) {
+        if let Some((_, auto_center)) = &mut self.auto_center
+            && auto_center.on_change(target)
+        {
+            self.window.repeat_checks(Some(auto_center::CHECK_MS));
+        }
+    }
+
+    fn center_ready_windows(&mut self) {
+        let Some((_, auto_center)) = &mut self.auto_center else {
+            return;
         };
-        for target in ready {
+        let ready = auto_center.check(self.config.new_windows.dialogs);
+        if !auto_center.is_waiting() {
+            self.window.repeat_checks(None);
+        }
+        for (target, occasion) in ready {
             let rule = self.rule_for(target);
-            if rule.is_some_and(|rule| !rule.new_windows) {
+            let Some(size) = self.config.automatic_size(occasion, rule) else {
                 continue;
-            }
-            let keep = settings.size == NewWindowSize::Keep || target.is_dialog();
-            let size = self.config.size_for(rule);
+            };
             let size = Size {
-                resize: size.resize && !keep,
+                resize: size.resize && !target.is_dialog(),
                 ..size
             };
-            // Nobody asked for this window, so a failure is no news.
-            let _ = placement::center(target, &size, &mut self.history);
-        }
-        let is_waiting = self
-            .new_windows
-            .as_ref()
-            .is_some_and(|(_, new_windows)| new_windows.is_waiting());
-        if !is_waiting {
-            self.window.repeat_checks(None);
+            // Nobody asked for this, so a failure is no news.
+            let _ = placement::center(target, &size, Step::First, &mut self.history);
         }
     }
 
@@ -270,8 +275,10 @@ impl App {
         {
             self.apply_shortcuts();
         }
-        if self.config.new_windows.enabled != old.new_windows.enabled {
-            self.apply_new_windows();
+        if self.config.new_windows.enabled != old.new_windows.enabled
+            || self.config.restored_windows.enabled != old.restored_windows.enabled
+        {
+            self.apply_auto_center();
         }
     }
 
@@ -279,7 +286,7 @@ impl App {
     fn apply_triggers(&mut self) {
         self.apply_taps();
         self.apply_shortcuts();
-        self.apply_new_windows();
+        self.apply_auto_center();
     }
 
     fn apply_taps(&mut self) {
@@ -314,13 +321,13 @@ impl App {
         }
     }
 
-    fn apply_new_windows(&mut self) {
+    fn apply_auto_center(&mut self) {
         self.window.repeat_checks(None);
-        let on = self.config.new_windows.enabled && !self.paused;
-        self.new_windows = on
-            .then(ForegroundWatch::new)
+        let on = self.config.centers_automatically() && !self.paused;
+        self.auto_center = on
+            .then(WindowWatch::foreground)
             .and_then(Result::ok)
-            .map(|watch| (watch, NewWindows::starting_now()));
+            .map(|watch| (watch, AutoCenter::starting_now(&self.config)));
     }
 
     fn show_menu(&mut self, at: POINT) {
