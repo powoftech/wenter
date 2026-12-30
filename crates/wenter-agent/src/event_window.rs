@@ -54,7 +54,7 @@ pub enum Event {
         at: POINT,
     },
     TaskbarCreated,
-    /// The taskbar may have a new color or scale.
+    /// The taskbar may have a new scale.
     AppearanceChanged,
     /// A monitor may have come or gone.
     DisplaysChanged,

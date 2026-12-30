@@ -86,7 +86,8 @@ pub struct Icons;
 impl AssetSource for Icons {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
         if path == LOGO {
-            let logo = include_bytes!("../../../../assets/icon/app.svg");
+            // GPUI scales the large drawing down roughly, which loses its shape.
+            let logo = include_bytes!("../../../../assets/icon/app-small.svg");
             return Ok(Some(Cow::Borrowed(logo)));
         }
         let name = path

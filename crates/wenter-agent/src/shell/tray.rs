@@ -10,7 +10,6 @@ use windows::{
     core::{Owned, PCWSTR, Result, w},
 };
 
-use super::theme;
 use crate::event_window::WM_TRAY;
 
 const ICON_ID: u32 = 1;
@@ -62,7 +61,7 @@ impl Tray {
         self.refresh();
     }
 
-    /// Matches the icon to the taskbar's color and scale.
+    /// Matches the icon to the taskbar's scale.
     pub fn refresh(&mut self) {
         let glyph = Glyph::current(self.paused);
         // Keep the old picture rather than show none.
@@ -122,12 +121,7 @@ impl Drop for Tray {
 impl Glyph {
     fn current(paused: bool) -> Self {
         // Numbers from app.rc.
-        let resource = match (theme::is_taskbar_light(), paused) {
-            (false, false) => 2,
-            (false, true) => 3,
-            (true, false) => 4,
-            (true, true) => 5,
-        };
+        let resource = if paused { 2 } else { 1 };
         // SAFETY: plain queries. A missing taskbar gives a scale of zero.
         let size = unsafe {
             let taskbar = FindWindowW(w!("Shell_TrayWnd"), None).unwrap_or_default();

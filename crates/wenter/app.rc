@@ -1,9 +1,6 @@
 1 ICON "../../assets/wenter.ico"
-// For the taskbar: on dark, then on light. Used by tray.rs in wenter-agent.
-2 ICON "../../assets/tray-white.ico"
-3 ICON "../../assets/tray-white-paused.ico"
-4 ICON "../../assets/tray-black.ico"
-5 ICON "../../assets/tray-black-paused.ico"
+// While paused. Used by tray.rs in wenter-agent, like icon 1.
+2 ICON "../../assets/wenter-paused.ico"
 
 1 24 "app.manifest"
 
