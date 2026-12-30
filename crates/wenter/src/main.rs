@@ -5,7 +5,7 @@ mod role;
 use std::{env, error::Error, process::ExitCode};
 
 use wenter_agent::startup_task;
-use wenter_process::{agent, exit};
+use wenter_process::{agent, exit, settings_window};
 
 use crate::role::Role;
 
@@ -32,7 +32,7 @@ fn run(role: Role) -> Result<(), Box<dyn Error>> {
             }
         }
         Role::Agent => wenter_agent::run()?,
-        Role::Settings => wenter_settings::run(),
+        Role::OpenSettings => settings_window::open()?,
         Role::RegisterTask => startup_task::register()?,
         Role::UnregisterTask => startup_task::unregister()?,
         Role::SyncStartup => startup_task::sync_with_config()?,

@@ -4,7 +4,7 @@
 param([string]$Exe = "$PSScriptRoot\..\target\debug\wenter.exe")
 $ErrorActionPreference = 'Stop'
 $Exe = (Resolve-Path $Exe).Path
-if (Get-Process wenter -ErrorAction SilentlyContinue) { throw 'Exit Wenter first.' }
+if (Get-Process wenter, wenter-settings -ErrorAction SilentlyContinue) { throw 'Exit Wenter first.' }
 if (Get-ScheduledTask wenter -ErrorAction SilentlyContinue) { throw 'Uninstall Wenter first.' }
 
 Add-Type @'
@@ -22,7 +22,7 @@ $VK_UP, $VK_RETURN, $SW_MINIMIZE = 0x26, 0x0D, 6
 
 function Get-Settings { [Native]::FindWindowW('Zed::Window', 'Wenter') }
 function Get-Tray { [Native]::FindWindowW('wenter-agent', 'Wenter') }
-function Get-Count { @(Get-Process wenter -ErrorAction SilentlyContinue).Count }
+function Get-Count { @(Get-Process wenter, wenter-settings -ErrorAction SilentlyContinue).Count }
 function Send-Message([IntPtr]$Window, [int]$Message, [int]$First = 0, [int]$Second = 0) {
     [void][Native]::PostMessageW($Window, $Message, $First, $Second)
 }
@@ -85,7 +85,7 @@ try {
     Assert-Soon '--exit is fine when nothing runs' { $exit.ExitCode -eq 0 }
 } finally {
     $env:APPDATA = $realAppData
-    Get-Process wenter -ErrorAction SilentlyContinue | Where-Object Path -eq $Exe | Stop-Process -Force -PassThru | Wait-Process
+    Get-Process wenter, wenter-settings -ErrorAction SilentlyContinue | Where-Object { (Split-Path $_.Path) -eq (Split-Path $Exe) } | Stop-Process -Force -PassThru | Wait-Process
     Remove-Item -Recurse -Force $folder
 }
 if ($script:failed) { throw "$script:failed checks failed." }

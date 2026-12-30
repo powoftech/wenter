@@ -1,0 +1,4 @@
+// GPUI embeds the manifest, and uses icon 1 for its windows.
+1 ICON "../../assets/wenter.ico"
+
+#include "../wenter-resources/version.rc"

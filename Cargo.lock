@@ -7749,10 +7749,9 @@ checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
 name = "wenter"
 version = "0.3.0"
 dependencies = [
- "embed-resource",
  "wenter-agent",
  "wenter-process",
- "wenter-settings",
+ "wenter-resources",
 ]
 
 [[package]]
@@ -7792,6 +7791,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "wenter-resources"
+version = "0.3.0"
+dependencies = [
+ "embed-resource",
+]
+
+[[package]]
 name = "wenter-settings"
 version = "0.3.0"
 dependencies = [
@@ -7802,6 +7808,7 @@ dependencies = [
  "rust-i18n",
  "wenter-core",
  "wenter-process",
+ "wenter-resources",
  "wenter-windows",
  "windows-registry 0.101.0",
  "windows-sys 0.101.0",

@@ -1,5 +1,7 @@
 //! The settings window.
 
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod assets;
 mod catalog;
 mod components;
@@ -28,7 +30,7 @@ const LOCK: &str = if cfg!(debug_assertions) {
 };
 
 /// Runs until the window closes. If there already is one, shows that instead.
-pub fn run() {
+fn main() {
     let Ok(Some(_lock)) = Lock::acquire(LOCK) else {
         return settings_window::show();
     };

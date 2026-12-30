@@ -1,6 +1,6 @@
 //! Finds and starts the agent.
 
-use std::{env, io, os::windows::process::CommandExt, process::Command};
+use std::{io, os::windows::process::CommandExt, process::Command};
 
 use wenter_core::names::{AGENT_MUTEX, AGENT_WINDOW_CLASS, TASK_NAME};
 use windows::{
@@ -11,6 +11,8 @@ use windows::{
     },
     core::{HSTRING, Owned, PCWSTR},
 };
+
+use crate::program::Program;
 
 /// Runs `wenter.exe` as the agent.
 pub const AGENT_ARGUMENT: &str = "--agent";
@@ -52,7 +54,7 @@ pub fn start_task() -> io::Result<bool> {
 /// Starts the agent in a process of its own, elevated if possible.
 pub fn start() -> io::Result<()> {
     if !start_task()? {
-        Command::new(env::current_exe()?)
+        Command::new(Program::Agent.path()?)
             .arg(AGENT_ARGUMENT)
             .spawn()?;
     }

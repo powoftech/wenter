@@ -21,7 +21,8 @@ $version = ($metadata.packages | Where-Object name -eq 'wenter').version
 $files = (Resolve-Path 'target\release').Path
 $output = Join-Path (Resolve-Path 'target').Path 'installer'
 $licenses = "$files\THIRD-PARTY-LICENSES.txt"
-Invoke-Checked cargo @('about', 'generate', '--frozen', '--fail', '--manifest-path', 'crates\wenter\Cargo.toml',
+# Settings use every library that the agent uses, and more.
+Invoke-Checked cargo @('about', 'generate', '--frozen', '--fail', '--manifest-path', 'crates\wenter-settings\Cargo.toml',
     '--output-file', $licenses, 'installer\third-party-licenses.hbs')
 # The icons come with a library but have a license of their own.
 $icons = Split-Path ($metadata.packages | Where-Object name -eq 'gpui-kit-assets').manifest_path

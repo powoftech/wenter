@@ -82,25 +82,27 @@ asks Windows for the names and icons of open apps and of those you listed.
 | Crate | Role |
 |---|---|
 | `wenter-core` | Rules and texts: settings, placement maths, key taps, undo and size steps, both languages |
-| `wenter` | `wenter.exe`. Picks which part to run |
+| `wenter` | `wenter.exe`. Runs the agent, or opens settings when it already runs |
 | `wenter-agent` | The part in the notification area. Plain Win32 |
-| `wenter-settings` | The settings window. GPUI Kit |
+| `wenter-settings` | `wenter-settings.exe`, the settings window. GPUI Kit |
 | `wenter-windows` | What both parts ask Windows: windows, monitors, apps with their names and icons, and changes to the settings file |
 | `wenter-process` | How the two parts find, start and close each other |
+| `wenter-resources` | Icons and version of both programs, for their build scripts |
 | `wenter-icons` | Draws `assets/*.ico` from `assets/icon/*.svg`. Run it after changing a drawing |
 
 To add a language, copy `crates/wenter-core/src/text/en.rs`. The compiler points
 out every text and list that still needs it.
 
-Both parts run from `wenter.exe`, each in its own process: the agent elevated, the settings window not.
-They share only the settings file, which the agent watches.
+The two parts are programs of their own, in the same folder: the agent runs elevated, the settings window
+doesn't. So the part that always runs loads nothing for drawing a user interface. They share only the
+settings file, which the agent watches.
 
 | Command | Runs |
 |---|---|
 | `wenter.exe` | Settings if the agent is running, otherwise the agent |
 | `wenter.exe --agent` | The agent. The scheduled task uses this |
-| `wenter.exe --settings` | Settings, without needing the agent |
 | `wenter.exe --exit` | Nothing. Closes both parts, for the installer |
+| `wenter-settings.exe` | Settings, without needing the agent |
 
 ## Build
 

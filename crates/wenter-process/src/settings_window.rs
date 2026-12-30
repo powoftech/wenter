@@ -1,6 +1,6 @@
 //! Opens, finds and closes the settings window.
 
-use std::{env, io, mem::size_of, path::PathBuf, process::Command};
+use std::{io, mem::size_of, path::PathBuf, process::Command};
 
 use wenter_core::names::WINDOW_TITLE;
 use windows::{
@@ -19,8 +19,8 @@ use windows::{
     core::{HSTRING, Owned, PCWSTR, Result, w},
 };
 
-/// Runs `wenter.exe` as the settings window.
-pub const SETTINGS_ARGUMENT: &str = "--settings";
+use crate::program::Program;
+
 /// GPUI’s name for its windows. The title alone would match an Explorer window
 /// for a folder too. `scripts/test-start.ps1` notices if GPUI changes it.
 const CLASS: PCWSTR = w!("Zed::Window");
@@ -30,17 +30,16 @@ pub fn find() -> Option<HWND> {
     unsafe { FindWindowW(CLASS, &HSTRING::from(WINDOW_TITLE)).ok() }
 }
 
-/// Opens settings from the agent, without elevation.
+/// Opens settings, or shows them if they are open. They never run elevated.
 pub fn open() -> io::Result<()> {
-    let wenter = env::current_exe()?;
+    let settings = Program::Settings.path()?;
     if is_elevated().unwrap_or(true) {
-        // Explorer passes no options on, but Wenter opens settings anyway when
-        // the agent is running.
+        // Explorer runs without elevation, and so does what it starts.
         Command::new(windows_folder().join("explorer.exe"))
-            .arg(wenter)
+            .arg(settings)
             .spawn()?;
     } else {
-        Command::new(wenter).arg(SETTINGS_ARGUMENT).spawn()?;
+        Command::new(settings).spawn()?;
     }
     Ok(())
 }

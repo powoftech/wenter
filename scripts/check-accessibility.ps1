@@ -1,7 +1,7 @@
 # Reads the settings window the way Narrator does, through UI Automation, and
 # fails if a control has no name or a button can't be pressed. Uses a temporary settings folder.
 param(
-    [string]$Exe = "$PSScriptRoot\..\target\debug\wenter.exe",
+    [string]$Exe = "$PSScriptRoot\..\target\debug\wenter-settings.exe",
     [ValidateSet('en', 'vi')][string]$Language = 'en',
     [switch]$KeepOpen
 )
@@ -38,7 +38,7 @@ $folder = Join-Path $env:TEMP "wenter-a11y-$PID"
 "[general]`nlanguage = `"$Language`"`n[undo]`nkeys = `"Ctrl+Alt+C`"`n[[apps]]`nname = `"game.exe`"`nsize = `"own`"`npresets = [{ width = 1280, height = 720, unit = `"px`" }]" | Set-Content "$folder\wenter\config.toml" -Encoding ascii
 $realAppData = $env:APPDATA
 $env:APPDATA = $folder
-try { $process = Start-Process $Exe --settings -PassThru } finally { $env:APPDATA = $realAppData }
+try { $process = Start-Process $Exe -PassThru } finally { $env:APPDATA = $realAppData }
 try {
     foreach ($attempt in 1..100) {
         Start-Sleep -Milliseconds 100

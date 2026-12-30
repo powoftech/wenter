@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
-default-members = ["crates/wenter"]
+default-members = ["crates/wenter", "crates/wenter-settings"]
 
 [workspace.package]
 version = "0.3.0"
@@ -14,7 +14,7 @@ publish = false
 wenter-agent = { path = "crates/wenter-agent" }
 wenter-core = { path = "crates/wenter-core" }
 wenter-process = { path = "crates/wenter-process" }
-wenter-settings = { path = "crates/wenter-settings" }
+wenter-resources = { path = "crates/wenter-resources" }
 wenter-windows = { path = "crates/wenter-windows" }
 async-channel = "2"
 image = { version = "0.25", default-features = false }
@@ -42,3 +42,7 @@ strip = "symbols"
 inherits = "release"
 lto = "thin"
 codegen-units = 16
+
+# Nobody steps through the libraries, and leaving this out builds them much sooner.
+[profile.dev.package."*"]
+debug = false

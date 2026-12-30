@@ -6,7 +6,7 @@ Wenter centers and resizes the active window on Windows 11. It is a Windows-only
 
 ## Commands
 
-`default-members` is only `crates/wenter`, so pass `--workspace` or `-p`, or most crates are skipped.
+`default-members` is only the two programs, so pass `--workspace` or `-p`, or most crates are skipped.
 
 ```powershell
 # What CI runs
@@ -20,15 +20,15 @@ cargo test -p wenter-core --test placement
 cargo test -p wenter-settings recording_a_shortcut_saves_it
 
 # Run the settings window alone, or the agent
-cargo run -- --settings
-cargo run -- --agent
+cargo run -p wenter-settings
+cargo run -p wenter -- --agent
 
 cargo build --profile fast        # optimized local build, much quicker than --release (fat LTO)
 cargo run -p wenter-icons         # redraw assets/*.ico after changing assets/icon/*.svg
 .\scripts\build-installer.ps1     # needs Inno Setup 6 and cargo-about
 ```
 
-The first three scripts below use `target\debug\wenter.exe` unless given `-Exe`, so build first. All but `test-installer.ps1` point `APPDATA` at a temporary folder; do the same to run Wenter without touching the real settings.
+The first three scripts below use the programs in `target\debug` unless given `-Exe`, so build first. All but `test-installer.ps1` point `APPDATA` at a temporary folder; do the same to run Wenter without touching the real settings.
 
 - `scripts\test-triggers.ps1` sends real key presses. Wenter must not be running.
 - `scripts\test-start.ps1` tests starting, reopening and exiting. Wenter must be uninstalled.
@@ -38,7 +38,7 @@ The first three scripts below use `target\debug\wenter.exe` unless given `-Exe`,
 
 ## Architecture
 
-**One exe, two processes.** `crates/wenter` picks a `Role` from the first argument. The *agent* (`wenter-agent`, plain Win32, tray icon) normally runs elevated through a scheduled task so it can move administrator windows. The *settings window* (`wenter-settings`, GPUI Kit) runs unelevated. An elevated agent opens settings through `explorer.exe` to drop its rights; Explorer passes no arguments, so `wenter.exe` with no option shows settings when an agent is already running.
+**Two programs.** `crates/wenter` builds `wenter.exe` and picks a `Role` from the first argument. The *agent* (`wenter-agent`, plain Win32, tray icon) normally runs elevated through a scheduled task so it can move administrator windows. The *settings window* (`wenter-settings.exe`, GPUI Kit) runs unelevated. Keep them apart: the agent always runs, so it must not load a UI toolkit. They are installed in the same folder and find each other there (`wenter-process/src/program.rs`). An elevated agent opens settings through `explorer.exe` to drop its rights. `wenter.exe` with no option opens settings when an agent is already running. `wenter.exe` has a manifest of its own (`crates/wenter/app.manifest`); GPUI embeds the one of the settings window.
 
 **The settings file is the only shared state.** Settings writes `%APPDATA%\wenter\config.toml` atomically; both processes watch the folder (`FolderWatch`) and reload. There is no other IPC beyond finding windows and mutexes by name and posting `WM_CLOSE` (`wenter-process`, names in `wenter-core/src/names.rs`).
 - The file is user-writable but read by an elevated process, so `Config::normalized()` must bring every new field into range. `AppLocation` accepts only local paths for the same reason.

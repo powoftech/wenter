@@ -1,0 +1,11 @@
+[package]
+name = "wenter-resources"
+description = "Gives the programs their icons, version and other resources while they are built"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+embed-resource.workspace = true
