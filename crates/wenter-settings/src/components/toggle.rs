@@ -10,7 +10,7 @@ use gpui_kit::{
     *,
 };
 
-use super::popup_button::keyed_focus;
+use super::{popup_button::keyed_focus, press::on_accessible_press};
 use crate::{
     store::Store,
     theme::{self, TypeScale, scaled},
@@ -81,7 +81,8 @@ impl RenderOnce for Toggle {
         };
         let on_change = self.on_change;
         let disabled = self.disabled;
-        Switch::new("toggle")
+        let (checked, on_press) = (self.checked, on_change.clone());
+        let toggle = Switch::new("toggle")
             .checked(self.checked)
             .disabled(disabled)
             .accessibility_label(self.name)
@@ -123,6 +124,11 @@ impl RenderOnce for Toggle {
                                 },
                             )),
                     ),
-            )
+            );
+        on_accessible_press(toggle, move |window, cx| {
+            if !disabled {
+                on_press(!checked, window, cx);
+            }
+        })
     }
 }

@@ -4,7 +4,6 @@
 use std::rc::Rc;
 
 use gpui_kit::{
-    base::TestSupportExt,
     component::{ActiveTheme, h_flex, tooltip::Tooltip},
     prelude::*,
     *,
@@ -13,9 +12,11 @@ use wenter_core::{names::WINDOW_TITLE, text::WindowText};
 
 use super::{
     icons::{Icon, LOGO},
+    press::{Press, on_accessible_press},
     subtle_button::subtle_button,
 };
 use crate::{
+    native_window,
     store::Store,
     theme::{self, TypeScale, scaled},
 };
@@ -61,7 +62,7 @@ impl TitleBar {
             .w(px(40.))
             .h(px(36.))
             .tooltip(move |window, cx| Tooltip::new(name).build(window, cx))
-            .on_click(move |_, window, cx| toggle(window, cx))
+            .on_press(move |_, window, cx| toggle(window, cx))
     }
 }
 
@@ -136,11 +137,10 @@ fn caption_button(
     } else {
         (theme.accent, theme.accent_foreground)
     };
-    div()
+    let button = div()
         .id(id)
         .role(Role::Button)
         .aria_label(name)
-        .test_support()
         .window_control_area(area)
         .flex()
         .flex_shrink_0()
@@ -152,20 +152,14 @@ fn caption_button(
         .text_size(CAPTION_GLYPH)
         .hover(move |style| style.bg(hover).text_color(hover_text))
         .active(move |style| style.bg(hover.opacity(0.8)).text_color(hover_text))
-        .on_click(move |event, window, cx| {
-            // Windows has dealt with the mouse by now.
-            let ClickEvent::Keyboard(_) = event else {
-                return;
-            };
-            match area {
-                WindowControlArea::Min => window.minimize_window(),
-                WindowControlArea::Max => window.zoom_window(),
-                WindowControlArea::Close => {
-                    Store::save_now(cx);
-                    window.remove_window();
-                }
-                WindowControlArea::Drag => {}
-            }
-        })
-        .child(glyph)
+        .child(glyph);
+    on_accessible_press(button, move |window, cx| match area {
+        WindowControlArea::Min => window.minimize_window(),
+        WindowControlArea::Max => native_window::toggle_maximized(window),
+        WindowControlArea::Close => {
+            Store::save_now(cx);
+            window.remove_window();
+        }
+        WindowControlArea::Drag => {}
+    })
 }

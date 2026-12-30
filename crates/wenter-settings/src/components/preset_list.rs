@@ -12,7 +12,7 @@ use wenter_windows::Monitor;
 
 use super::{
     choice::Choice, icons::Icon, number_field::NumberField, popup_button::popup_button,
-    size_preview::SizePreview,
+    press::Press, size_preview::SizePreview,
 };
 use crate::{
     store::Store,
@@ -355,7 +355,7 @@ impl Render for PresetList {
                         .icon(Drawing::new(Icon::Plus).size(scaled(16.)))
                         .label(text.add)
                         .disabled(disabled || self.rows.len() >= MAX_PRESETS)
-                        .on_click(cx.listener(|this, _, window, cx| this.add(window, cx))),
+                        .on_press(cx.listener(|this, _, window, cx| this.add(window, cx))),
                 ),
             )
     }

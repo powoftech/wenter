@@ -1,7 +1,10 @@
 use gpui_kit::component::button::Button;
 use gpui_kit::{prelude::*, *};
 
-use super::info_bar::{InfoBar, Severity};
+use super::{
+    info_bar::{InfoBar, Severity},
+    press::Press,
+};
 use crate::store::{Problem, Store};
 
 /// Appears only when something needs attention.
@@ -35,7 +38,7 @@ fn current(store: &Store, agent_running: bool) -> Option<InfoBar> {
         None if !agent_running => {
             let start = Button::new("start-agent")
                 .label(text.start)
-                .on_click(|_, _, cx| {
+                .on_press(|_, _, cx| {
                     Store::global(cx).update(cx, |store, cx| store.start_agent(cx));
                 });
             InfoBar::new(Severity::Warning, text.not_running, text.not_running_detail).action(start)

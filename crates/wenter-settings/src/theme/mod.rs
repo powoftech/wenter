@@ -5,13 +5,12 @@ mod palette;
 mod system;
 mod type_scale;
 mod watch;
-mod window_frame;
 
 use gpui_kit::component::{ActiveTheme, Theme, ThemeMode};
 use gpui_kit::*;
 use wenter_core::config::ModeChoice;
 
-use crate::store::Store;
+use crate::{native_window, store::Store};
 pub use accent::Accent;
 pub use palette::Palette;
 use system::SystemLook;
@@ -126,7 +125,7 @@ fn apply(look: Look, cx: &mut App) {
 
 /// The parts of the look that belong to the window and not the theme.
 pub fn apply_to_window(window: &mut Window, cx: &App) {
-    window_frame::set_dark(window, cx.theme().is_dark());
+    native_window::set_dark(window, cx.theme().is_dark());
     window.set_background_appearance(window_background(cx));
 }
 

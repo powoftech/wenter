@@ -25,6 +25,7 @@ use crate::{
         page::{Page, Section, empty_message},
         popup_button::popup_button,
         preset_list::{PresetList, SizesOf},
+        press::Press,
         setting_row::SettingRow,
     },
     store::{Replaced, Store},
@@ -261,7 +262,7 @@ fn header(
         .ghost()
         .small()
         .tooltip((text.remove)(&name))
-        .on_click(move |_, window, cx| on_remove(window, cx));
+        .on_press(move |_, window, cx| on_remove(window, cx));
     let row = SettingRow::new("header", name)
         .picture(icon)
         .control(remove);

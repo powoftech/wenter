@@ -7,7 +7,7 @@ use gpui_kit::{
 };
 use wenter_core::{config::ModeChoice, text::AppearanceText};
 
-use super::popup_button::keyed_focus;
+use super::{popup_button::keyed_focus, press::on_accessible_press};
 use crate::{
     store::Store,
     theme::{self, Accent, TypeScale, scaled},
@@ -57,14 +57,15 @@ impl RenderOnce for ThemePicker {
             let shows_focus = focus.is_focused(window) && window.last_input_was_keyboard();
             let theme = cx.theme();
             let (hover, hover_text) = (theme.accent, theme.accent_foreground);
-            base::Radio::new(("theme", index))
+            let choose = move |cx: &mut App| {
+                Store::edit(cx, |config| config.appearance.mode = mode);
+            };
+            let option = base::Radio::new(("theme", index))
                 .accessibility_label(name)
                 .set_position(index + 1, count)
                 .track_focus(&focus)
                 .checked(checked)
-                .on_change(move |_, _, _, cx| {
-                    Store::edit(cx, |config| config.appearance.mode = mode);
-                })
+                .on_change(move |_, _, _, cx| choose(cx))
                 .flex()
                 .flex_col()
                 .p_1()
@@ -94,7 +95,8 @@ impl RenderOnce for ThemePicker {
                         .child(dot(checked, cx))
                         .child(name),
                 )
-                .when(shows_focus, |this| this.focus_ring_style(window, cx))
+                .when(shows_focus, |this| this.focus_ring_style(window, cx));
+            on_accessible_press(option, move |_, cx| choose(cx))
         });
         base::RadioGroup::new("themes")
             .axis(Axis::Horizontal)

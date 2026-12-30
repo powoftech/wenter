@@ -9,6 +9,7 @@ pub mod number_field;
 pub mod page;
 pub mod popup_button;
 pub mod preset_list;
+pub mod press;
 pub mod restore_button;
 pub mod setting_row;
 pub mod shortcut_recorder;

@@ -8,6 +8,7 @@ use crate::{
         card::Card,
         icons::Icon,
         page::{Page, Section},
+        press::Press,
         restore_button::RestoreButton,
         setting_row::SettingRow,
         theme_picker::ThemePicker,
@@ -110,7 +111,7 @@ fn about(text: &'static GeneralText, cx: &App) -> Section {
     let open_file = Button::new("open-file")
         .label(text.open_file)
         .accessibility_label(text.open_file_button)
-        .on_click(|_, _, cx| {
+        .on_press(|_, _, cx| {
             Store::global(cx).update(cx, |store, cx| store.open_file(cx));
         });
     Section::titled(text.about, None)

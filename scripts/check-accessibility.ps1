@@ -52,6 +52,18 @@ try {
     Start-Sleep -Seconds 1
     $type = [Windows.Automation.AutomationElement]::ControlTypeProperty
     $isPage = New-Object Windows.Automation.PropertyCondition $type, ([Windows.Automation.ControlType]::TabItem)
+    $isButton = New-Object Windows.Automation.PropertyCondition $type, ([Windows.Automation.ControlType]::Button)
+    # Windows deals with the mouse on these, so a screen reader needs something else.
+    foreach ($attempt in 1..2) {
+        $old = $window.FindAll('Descendants', $isButton)[2].Current.Name
+        $window.FindAll('Descendants', $isButton)[2].GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+        foreach ($wait in 1..30) {
+            Start-Sleep -Milliseconds 100
+            $new = $window.FindAll('Descendants', $isButton)[2].Current.Name
+            if ($new -ne $old) { break }
+        }
+        if ($new -eq $old) { throw "$old can't be pressed." }
+    }
     foreach ($page in 0..4) {
         $item = $window.FindAll('Descendants', $isPage)[$page]
         $item.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
@@ -60,7 +72,11 @@ try {
         Show-Tree $window 0
         if ($page -eq 0) {
             $isStatus = New-Object Windows.Automation.PropertyCondition $type, ([Windows.Automation.ControlType]::StatusBar)
-            if ($window.FindAll('Descendants', $isStatus).Count -ne 2) { throw 'Shared keys are not reported for both actions.' }
+            # The banner is outside of any setting. It shows when Wenter isn't running.
+            $inSettings = $window.FindAll('Descendants', $isStatus) | Where-Object {
+                $walker.GetParent($_).Current.ControlType -eq [Windows.Automation.ControlType]::Group
+            }
+            if (@($inSettings).Count -ne 2) { throw 'Shared keys are not reported for both actions.' }
         }
         if ($page -eq 1) {
             $isText = New-Object Windows.Automation.PropertyCondition $type, ([Windows.Automation.ControlType]::Text)
@@ -68,7 +84,6 @@ try {
         }
         if ($page -eq 3) {
             '--- settings of an app'
-            $isButton = New-Object Windows.Automation.PropertyCondition $type, ([Windows.Automation.ControlType]::Button)
             $buttons = $window.FindAll('Descendants', $isButton)
             $buttons[$buttons.Count - 1].GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
             Start-Sleep -Milliseconds 700
@@ -78,7 +93,6 @@ try {
         }
         if ($page -eq 4) {
             '--- restore defaults'
-            $isButton = New-Object Windows.Automation.PropertyCondition $type, ([Windows.Automation.ControlType]::Button)
             $buttons = $window.FindAll('Descendants', $isButton)
             $buttons[$buttons.Count - 1].GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
             Start-Sleep -Milliseconds 700

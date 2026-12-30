@@ -8,6 +8,7 @@ use gpui_kit::{
     *,
 };
 
+use super::press::Press;
 use crate::{
     pages::PageId,
     store::Store,
@@ -72,7 +73,7 @@ impl Navigation {
             })
             .hover(move |style| style.bg(hover).text_color(hover_text))
             .active(move |style| style.bg(pressed))
-            .on_click(move |_, window, cx| on_select(page, window, cx))
+            .on_press(move |_, window, cx| on_select(page, window, cx))
             // Marks the page that is open, as in Windows.
             .when(active, |this| {
                 this.child(

@@ -5,6 +5,7 @@
 mod agent_status;
 mod catalog;
 mod components;
+mod native_window;
 mod pages;
 mod placement;
 mod root;

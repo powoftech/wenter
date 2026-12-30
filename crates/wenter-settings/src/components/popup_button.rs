@@ -2,6 +2,8 @@ use gpui_kit::base::actions::Confirm;
 use gpui_kit::component::button::Button;
 use gpui_kit::*;
 
+use super::press::Press;
+
 /// The button of a menu or popover, which a screen reader can press too.
 ///
 /// GPUI Kit opens those by mouse and keyboard only.
@@ -9,7 +11,7 @@ pub fn popup_button(id: impl Into<ElementId>, focus: &FocusHandle) -> Button {
     let button_focus = focus.clone();
     Button::new(id)
         .track_focus(focus)
-        .on_click(move |event, window, cx| {
+        .on_press(move |event, window, cx| {
             // The mouse has opened it by now, and Enter never gets here.
             if let ClickEvent::Keyboard(_) = event {
                 window.focus(&button_focus, cx);

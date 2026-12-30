@@ -6,7 +6,7 @@ use wenter_core::{
     text::TriggersText,
 };
 
-use super::key_caps::key_caps;
+use super::{key_caps::key_caps, press::Press};
 use crate::{store::Store, theme::scaled};
 
 /// Shows the shortcut of an action. Click it, then press the new one. Escape
@@ -156,7 +156,7 @@ impl Render for ShortcutRecorder {
                     .accessibility_label(name)
                     .selected(self.recording)
                     .disabled(!shortcut.enabled)
-                    .on_click(cx.listener(|this, _, window, cx| this.start(window, cx))),
+                    .on_press(cx.listener(|this, _, window, cx| this.start(window, cx))),
             )
     }
 }
