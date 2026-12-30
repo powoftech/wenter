@@ -1,23 +1,26 @@
 //! The Windows display settings that the look depends on.
 
-use std::{mem::size_of, ptr};
+use std::mem::size_of;
 
 use gpui_kit::{Rgba, rgb};
-use wenter_windows::text_scale;
-use windows_sys::Win32::{
-    Graphics::Gdi::{
-        COLOR_BTNFACE, COLOR_BTNTEXT, COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_WINDOW,
-        COLOR_WINDOWTEXT, GetSysColor, SYS_COLOR_INDEX,
-    },
-    UI::{
-        Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW},
-        WindowsAndMessaging::{
-            SPI_GETCLIENTAREAANIMATION, SPI_GETHIGHCONTRAST, SystemParametersInfoW,
+use windows::{
+    UI::ViewManagement::{UIColorType, UISettings},
+    Win32::{
+        Graphics::Gdi::{
+            COLOR_BTNFACE, COLOR_BTNTEXT, COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_WINDOW,
+            COLOR_WINDOWTEXT, GetSysColor, SYS_COLOR_INDEX,
+        },
+        UI::{
+            Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW},
+            WindowsAndMessaging::{
+                SPI_GETHIGHCONTRAST, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
+            },
         },
     },
+    core::Result,
 };
 
-use super::accent::{self, Accent};
+use super::accent::Accent;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SystemLook {
@@ -39,14 +42,35 @@ pub struct ContrastColors {
 }
 
 impl SystemLook {
+    /// What Windows doesn't tell stays at its usual value.
     pub fn load() -> Self {
+        let settings = UISettings::new().ok();
+        let settings = settings.as_ref();
         Self {
-            accent: accent::load(),
+            accent: settings
+                .and_then(|settings| accent(settings).ok())
+                .unwrap_or_default(),
             contrast: is_contrast_theme().then(ContrastColors::load),
-            text_scale: text_scale(),
-            animations: animations(),
+            text_scale: settings
+                .and_then(|settings| settings.TextScaleFactor().ok())
+                .map_or(1., |scale| scale as f32),
+            animations: settings
+                .and_then(|settings| settings.AnimationsEnabled().ok())
+                .unwrap_or(true),
         }
     }
+}
+
+/// The shades that Windows' own controls have.
+fn accent(settings: &UISettings) -> Result<Accent> {
+    let color = |kind| {
+        let color = settings.GetColorValue(kind)?;
+        Result::Ok(rgb(u32::from_be_bytes([0, color.R, color.G, color.B])))
+    };
+    Ok(Accent {
+        on_dark: color(UIColorType::AccentLight2)?,
+        on_light: color(UIColorType::AccentDark1)?,
+    })
 }
 
 impl ContrastColors {
@@ -68,31 +92,19 @@ fn system_color(index: SYS_COLOR_INDEX) -> Rgba {
     rgb(u32::from_be_bytes([0, r, g, b]))
 }
 
-fn animations() -> bool {
-    let mut enabled = 1_i32;
-    // SAFETY: Windows writes one BOOL, and `enabled` outlives the call. It keeps
-    // its value if the call fails.
-    unsafe {
-        SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut enabled).cast(), 0);
-    }
-    enabled != 0
-}
-
 fn is_contrast_theme() -> bool {
     let mut contrast = HIGHCONTRASTW {
         cbSize: size_of::<HIGHCONTRASTW>() as u32,
-        dwFlags: 0,
-        lpszDefaultScheme: ptr::null_mut(),
+        ..Default::default()
     };
-    // SAFETY: the structure has its size set and outlives the call. The flags
-    // stay zero if the call fails.
-    unsafe {
+    // SAFETY: the structure has its size set and outlives the call.
+    let read = unsafe {
         SystemParametersInfoW(
             SPI_GETHIGHCONTRAST,
             contrast.cbSize,
-            (&raw mut contrast).cast(),
-            0,
-        );
-    }
-    contrast.dwFlags & HCF_HIGHCONTRASTON != 0
+            Some((&raw mut contrast).cast()),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS::default(),
+        )
+    };
+    read.is_ok() && contrast.dwFlags.contains(HCF_HIGHCONTRASTON)
 }

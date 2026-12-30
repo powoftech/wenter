@@ -1,14 +1,7 @@
 use gpui_kit::{Hsla, Rgba, black, rgb, white};
 use wenter_core::config::Rgb;
-use windows_registry::CURRENT_USER;
 
 use super::palette::contrast;
-
-const KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent";
-const BYTES_PER_COLOR: usize = 4;
-/// The palette runs from lightest to darkest, with the accent itself fourth.
-const LIGHTER: usize = 1;
-const DARKER: usize = 4;
 
 /// Readable text needs 4.5. The rest is for hovering, which dims the accent.
 const TEXT_CONTRAST: f32 = 5.5;
@@ -62,44 +55,4 @@ pub fn to_hsla(color: Rgb) -> Hsla {
 pub fn to_rgb(color: Hsla) -> Rgb {
     let color = Rgba::from(color);
     Rgb([color.r, color.g, color.b].map(|channel| (channel * 255.).round() as u8))
-}
-
-pub fn load() -> Accent {
-    CURRENT_USER
-        .open(KEY)
-        .and_then(|key| key.get_value("AccentPalette"))
-        .ok()
-        .and_then(|palette| parse(&palette))
-        .unwrap_or_default()
-}
-
-fn parse(palette: &[u8]) -> Option<Accent> {
-    let shade = |index: usize| {
-        let bytes = palette.get(index * BYTES_PER_COLOR..)?.get(..3)?;
-        let [r, g, b] = [bytes[0], bytes[1], bytes[2]].map(u32::from);
-        Some(rgb(r << 16 | g << 8 | b))
-    };
-    Some(Accent {
-        on_dark: shade(LIGHTER)?,
-        on_light: shade(DARKER)?,
-    })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn reads_the_shades_windows_uses() {
-        let palette = [
-            0xB1, 0xE5, 0xF7, 0, 0x89, 0xC4, 0xEB, 0, 0x42, 0x8A, 0xDA, 0, 0x29, 0x74, 0xD0, 0,
-            0x20, 0x5B, 0xB4, 0,
-        ];
-        let expected = Accent {
-            on_dark: rgb(0x89C4EB),
-            on_light: rgb(0x205BB4),
-        };
-        assert_eq!(parse(&palette), Some(expected));
-        assert_eq!(parse(&palette[..8]), None);
-    }
 }

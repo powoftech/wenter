@@ -8,7 +8,9 @@ use crate::store::{Problem, Store};
 
 /// Appears only when something needs attention.
 #[derive(IntoElement)]
-pub struct StatusBanner;
+pub struct StatusBanner {
+    pub agent_running: bool,
+}
 
 struct Notice {
     title: &'static str,
@@ -17,7 +19,7 @@ struct Notice {
 }
 
 impl Notice {
-    fn current(store: &Store) -> Option<Self> {
+    fn current(store: &Store, agent_running: bool) -> Option<Self> {
         let text = store.text;
         let banner = &text.banner;
         let notice = |title, detail: SharedString| Self {
@@ -36,7 +38,7 @@ impl Notice {
             Some(Problem::AgentNotStarted) => {
                 Some(notice(banner.not_started, text.reinstall.into()))
             }
-            None if !store.is_agent_running() => Some(Self {
+            None if !agent_running => Some(Self {
                 can_start: true,
                 ..notice(banner.not_running, banner.not_running_detail.into())
             }),
@@ -49,7 +51,7 @@ impl RenderOnce for StatusBanner {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let store = Store::global(cx).read(cx);
         let start = store.text.banner.start;
-        let notice = Notice::current(store);
+        let notice = Notice::current(store, self.agent_running);
         div().when_some(notice, |this, notice| {
             this.px_4().pb_3().child(
                 h_flex()

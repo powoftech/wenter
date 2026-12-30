@@ -15,11 +15,12 @@ rust-i18n.workspace = true
 wenter-core.workspace = true
 wenter-process.workspace = true
 wenter-windows.workspace = true
-windows-registry.workspace = true
 
-[dependencies.windows-sys]
+[dependencies.windows]
 workspace = true
 features = [
+    "Foundation",
+    "UI_ViewManagement",
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",

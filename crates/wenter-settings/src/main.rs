@@ -2,6 +2,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod agent_status;
 mod assets;
 mod catalog;
 mod components;
@@ -42,7 +43,7 @@ fn main() {
             rust_i18n::extend!(gpui_component);
             // Without it, settings open again next time.
             let _ = config::remember_start(&path);
-            Store::install(path, cx);
+            Store::install(path, store::SAVE_DELAY, cx);
             theme::install(cx);
             gpui_kit::open_window(window_options(cx), cx, |window, cx| {
                 cx.new(|cx| SettingsRoot::new(window, cx))

@@ -3,6 +3,7 @@ use gpui_kit::{prelude::*, *};
 use wenter_core::text::Text;
 
 use crate::{
+    agent_status::AgentStatus,
     components::{
         accent_picker::AccentPicker,
         navigation::Navigation,
@@ -21,16 +22,22 @@ pub struct SettingsRoot {
     presets: Entity<PresetList>,
     apps: Entity<AppsPage>,
     accent: Entity<AccentPicker>,
+    agent: Entity<AgentStatus>,
     /// The language on display.
     text: &'static Text,
     /// The size the window was last given.
     size: Size<Pixels>,
-    _subscriptions: [Subscription; 4],
+    _subscriptions: [Subscription; 6],
 }
 
 impl SettingsRoot {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         theme::apply_to_window(window, cx);
+        window.on_window_should_close(cx, |_, cx| {
+            Store::save_now(cx);
+            true
+        });
+        let agent = cx.new(AgentStatus::new);
         Self {
             page: PageId::Triggers,
             triggers: TriggersPage::new(window, cx),
@@ -44,13 +51,33 @@ impl SettingsRoot {
                 cx.subscribe_in(&Store::global(cx), window, Self::on_replaced),
                 cx.observe_global_in::<Theme>(window, Self::on_theme_changed),
                 window.observe_window_appearance(|_, cx| theme::apply_soon(cx)),
+                cx.observe(&agent, Self::on_agent_changed),
+                cx.observe_window_activation(window, Self::on_activation),
             ],
+            agent,
         }
     }
 
     fn on_store_changed(&mut self, _: Entity<Store>, cx: &mut Context<Self>) {
         self.text = Store::text(cx);
         cx.notify();
+    }
+
+    fn on_agent_changed(&mut self, agent: Entity<AgentStatus>, cx: &mut Context<Self>) {
+        if agent.read(cx).is_running() {
+            Store::global(cx).update(cx, Store::agent_started);
+        }
+        cx.notify();
+    }
+
+    /// Windows' settings may have changed meanwhile without an event.
+    fn on_activation(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let active = window.is_window_active();
+        self.agent
+            .update(cx, |agent, cx| agent.set_watched(active, cx));
+        if active {
+            cx.defer(theme::reload);
+        }
     }
 
     /// These hold what was typed into them, so they start again.
@@ -102,7 +129,9 @@ impl Render for SettingsRoot {
         v_flex()
             .size_full()
             .child(WindowBar)
-            .child(StatusBanner)
+            .child(StatusBanner {
+                agent_running: self.agent.read(cx).is_running(),
+            })
             .child(
                 h_flex()
                     .flex_1()

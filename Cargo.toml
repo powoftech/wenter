@@ -25,10 +25,10 @@ sys-locale = "0.3"
 raw-window-handle = "0.6"
 rust-i18n = "4"
 windows = "0.101"
-windows-sys = "0.101"
 windows-registry = "0.101"
 embed-resource = "3"
-gpui-kit = { version = "=1.1.0", default-features = false, features = ["gpui-pre", "component", "assets"] }
+# GPUI Fast redraws only what changed.
+gpui-kit = { version = "=1.2.0", default-features = false, features = ["gpui-fast", "component", "assets"] }
 
 [profile.release]
 lto = "fat"

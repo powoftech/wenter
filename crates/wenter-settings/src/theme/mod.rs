@@ -3,9 +3,8 @@
 mod accent;
 mod palette;
 mod system;
+mod watch;
 mod window_frame;
-
-use std::time::Duration;
 
 use gpui_kit::component::{ActiveTheme, Theme, ThemeMode, group_box::GroupBoxVariant};
 use gpui_kit::*;
@@ -20,8 +19,6 @@ use system::SystemLook;
 
 const FONT: &str = "Segoe UI Variable Text";
 const FONT_SIZE: Pixels = px(16.);
-/// GPUI only reports changes between light and dark.
-const WATCH_INTERVAL: Duration = Duration::from_secs(2);
 
 /// Everything the theme is made from.
 #[derive(Clone, PartialEq)]
@@ -77,18 +74,15 @@ impl Look {
 /// Applies the look and keeps following Windows. The store comes first.
 pub fn install(cx: &mut App) {
     apply(Look::load(cx), cx);
-    cx.spawn(async move |cx| {
-        loop {
-            cx.background_executor().timer(WATCH_INTERVAL).await;
-            cx.update(|cx| {
-                let look = Look::load(cx);
-                if cx.global::<AppliedLook>().0 != look {
-                    apply(look, cx);
-                }
-            });
-        }
-    })
-    .detach();
+    watch::start(cx, reload);
+}
+
+/// Takes over what changed in Windows, if anything did.
+pub fn reload(cx: &mut App) {
+    let look = Look::load(cx);
+    if cx.try_global::<AppliedLook>().map(|applied| &applied.0) != Some(&look) {
+        apply(look, cx);
+    }
 }
 
 /// Applies the user's choices again if they changed.

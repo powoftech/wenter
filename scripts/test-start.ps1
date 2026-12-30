@@ -20,7 +20,7 @@ public static class Native {
 $WM_CLOSE, $WM_KEYDOWN, $WM_CONTEXTMENU, $WM_TRAY = 0x10, 0x100, 0x7B, 0x8001
 $VK_UP, $VK_RETURN, $SW_MINIMIZE = 0x26, 0x0D, 6
 
-function Get-Settings { [Native]::FindWindowW('Zed::Window', 'Wenter') }
+function Get-Settings { [Native]::FindWindowW('GpuiFast::Window', 'Wenter') }
 function Get-Tray { [Native]::FindWindowW('wenter-agent', 'Wenter') }
 function Get-Count { @(Get-Process wenter, wenter-settings -ErrorAction SilentlyContinue).Count }
 function Send-Message([IntPtr]$Window, [int]$Message, [int]$First = 0, [int]$Second = 0) {

@@ -1,11 +1,10 @@
-//! The settings being edited. Every change is saved straight away, and the
+//! The settings being edited. Every change is saved a moment later, and the
 //! agent picks it up from the file.
 
-use std::{
-    path::{Path, PathBuf},
-    thread,
-    time::Duration,
-};
+mod file_watch;
+mod saver;
+
+use std::{path::PathBuf, time::Duration};
 
 use gpui_kit::{prelude::*, *};
 use wenter_core::{
@@ -14,13 +13,12 @@ use wenter_core::{
 };
 
 use wenter_process::agent;
-use wenter_windows::FolderWatch;
 
 use crate::theme;
+use saver::{Saved, Saver};
 
-/// Editors often save in several steps. Wait for them to finish.
-const FILE_SETTLE: Duration = Duration::from_millis(100);
-const STATUS_INTERVAL: Duration = Duration::from_secs(2);
+/// How long to wait for more edits before saving them.
+pub const SAVE_DELAY: Duration = Duration::from_millis(150);
 
 pub struct Store {
     config: Config,
@@ -30,8 +28,8 @@ pub struct Store {
     pub text: &'static Text,
     path: PathBuf,
     problem: Option<Problem>,
-    agent_running: bool,
-    _status_task: Task<()>,
+    saver: Entity<Saver>,
+    _on_saved: Subscription,
     _file_task: Task<()>,
 }
 
@@ -57,8 +55,9 @@ pub struct Replaced;
 impl EventEmitter<Replaced> for Store {}
 
 impl Store {
-    pub fn install(path: PathBuf, cx: &mut App) {
-        let store = cx.new(|cx| Self::new(path, cx));
+    /// Edits are written once none has followed for `save_delay`.
+    pub fn install(path: PathBuf, save_delay: Duration, cx: &mut App) {
+        let store = cx.new(|cx| Self::new(path, save_delay, cx));
         cx.set_global(GlobalStore(store));
     }
 
@@ -109,6 +108,7 @@ impl Store {
         Self::global(cx).update(cx, |store, cx| {
             store.accent_preview = None;
             store.replace(Config::default(), cx);
+            store.flush(cx);
             cx.emit(Replaced);
         });
         theme::refresh(cx);
@@ -119,7 +119,8 @@ impl Store {
     pub fn reload(cx: &mut App) {
         Self::global(cx).update(cx, |store, cx| {
             // The file is out of date, and trying to save it raises an event too.
-            if let Some(Problem::NotSaved(_)) = store.problem {
+            let not_saved = matches!(store.problem, Some(Problem::NotSaved(_)));
+            if not_saved || store.saver.read(cx).is_busy() {
                 return;
             }
             let problem = match config::load(&store.path) {
@@ -133,35 +134,35 @@ impl Store {
                 }
                 Err(_) => Some(Problem::NotReloaded),
             };
-            if store.problem != Some(Problem::AgentNotStarted) && store.problem != problem {
-                store.problem = problem;
-                cx.notify();
+            if store.problem != Some(Problem::AgentNotStarted) {
+                store.set_problem(problem, cx);
             }
         });
         theme::refresh(cx);
     }
 
-    fn new(path: PathBuf, cx: &mut Context<Self>) -> Self {
+    /// Saves what is still waiting. Call it before the window closes.
+    pub fn save_now(cx: &mut App) {
+        if let Some(store) = cx.try_global::<GlobalStore>().map(|store| store.0.clone()) {
+            store.update(cx, |store, cx| store.flush(cx));
+        }
+    }
+
+    fn new(path: PathBuf, save_delay: Duration, cx: &mut Context<Self>) -> Self {
         let (config, problem) = match config::load(&path) {
             Ok(config) => (config, None),
             Err(_) => (Config::default(), Some(Problem::Unreadable)),
         };
+        let saver = cx.new(|_| Saver::new(path.clone(), save_delay));
         Self {
             text: apply_language(config.general.language.language()),
             config,
             accent_preview: None,
-            _file_task: watch_file(&path, cx),
+            _file_task: file_watch::watch(&path, cx, Self::reload),
             path,
             problem,
-            agent_running: agent_is_running(),
-            _status_task: cx.spawn(async move |this, cx| {
-                loop {
-                    cx.background_executor().timer(STATUS_INTERVAL).await;
-                    if this.update(cx, Self::refresh_status).is_err() {
-                        break;
-                    }
-                }
-            }),
+            _on_saved: cx.subscribe(&saver, Self::on_saved),
+            saver,
         }
     }
 
@@ -169,27 +170,29 @@ impl Store {
         self.problem.as_ref()
     }
 
-    pub fn is_agent_running(&self) -> bool {
-        self.agent_running
+    pub fn start_agent(&mut self, cx: &mut Context<Self>) {
+        self.set_problem(agent::start().err().map(|_| Problem::AgentNotStarted), cx);
     }
 
-    pub fn start_agent(&mut self, cx: &mut Context<Self>) {
-        self.problem = agent::start().err().map(|_| Problem::AgentNotStarted);
-        cx.notify();
+    /// Call once it runs, however it was started.
+    pub fn agent_started(&mut self, cx: &mut Context<Self>) {
+        if self.problem == Some(Problem::AgentNotStarted) {
+            self.set_problem(None, cx);
+        }
     }
 
     /// Opens the settings file in the default editor, creating it if needed.
     pub fn open_file(&mut self, cx: &mut Context<Self>) {
         if !self.path.exists() {
-            self.save();
-            cx.notify();
+            self.save(cx);
         }
+        self.flush(cx);
         cx.open_with_system(&self.path);
     }
 
     fn replace(&mut self, config: Config, cx: &mut Context<Self>) {
         self.adopt(config, cx);
-        self.save();
+        self.save(cx);
     }
 
     fn adopt(&mut self, config: Config, cx: &mut Context<Self>) {
@@ -200,53 +203,30 @@ impl Store {
         cx.notify();
     }
 
-    fn save(&mut self) {
-        self.problem = config::save(&self.path, &self.config)
-            .err()
-            .map(|error| Problem::NotSaved((self.text.store_error)(&error).into()));
+    fn save(&mut self, cx: &mut Context<Self>) {
+        let config = self.config.clone();
+        self.saver.update(cx, |saver, cx| saver.save(config, cx));
     }
 
-    fn refresh_status(&mut self, cx: &mut Context<Self>) {
-        let running = agent_is_running();
-        if running != self.agent_running {
-            self.agent_running = running;
-            if running && self.problem == Some(Problem::AgentNotStarted) {
-                self.problem = None;
-            }
+    fn flush(&mut self, cx: &mut Context<Self>) {
+        self.saver.update(cx, Saver::flush);
+    }
+
+    fn on_saved(&mut self, _: Entity<Saver>, saved: &Saved, cx: &mut Context<Self>) {
+        let problem = saved
+            .0
+            .as_ref()
+            .err()
+            .map(|error| Problem::NotSaved((self.text.store_error)(error).into()));
+        self.set_problem(problem, cx);
+    }
+
+    fn set_problem(&mut self, problem: Option<Problem>, cx: &mut Context<Self>) {
+        if problem != self.problem {
+            self.problem = problem;
             cx.notify();
         }
     }
-}
-
-/// Tests must not depend on what runs on this PC.
-fn agent_is_running() -> bool {
-    cfg!(test) || agent::is_running()
-}
-
-/// Reloads the settings when the file changes, until the store is gone.
-fn watch_file(path: &Path, cx: &App) -> Task<()> {
-    let (changed, changes) = async_channel::bounded(1);
-    // Tests must not depend on when Windows reports a change.
-    if let Some(folder) = path.parent().filter(|_| !cfg!(test)).map(Path::to_owned) {
-        thread::spawn(move || {
-            let Ok(watch) = FolderWatch::new(&folder) else {
-                return;
-            };
-            while watch.wait().is_ok() {
-                // A full channel means that a reload is due anyway.
-                if let Err(async_channel::TrySendError::Closed(())) = changed.try_send(()) {
-                    return;
-                }
-            }
-        });
-    }
-    cx.spawn(async move |cx| {
-        while changes.recv().await.is_ok() {
-            cx.background_executor().timer(FILE_SETTLE).await;
-            let _ = changes.try_recv();
-            cx.update(Store::reload);
-        }
-    })
 }
 
 /// Sets the language of GPUI Kit's own texts too.

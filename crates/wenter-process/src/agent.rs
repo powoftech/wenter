@@ -5,11 +5,14 @@ use std::{io, os::windows::process::CommandExt, process::Command};
 use wenter_core::names::{AGENT_MUTEX, AGENT_WINDOW_CLASS, TASK_NAME};
 use windows::{
     Win32::{
-        Foundation::{ERROR_FILE_NOT_FOUND, HWND},
-        System::Threading::{CREATE_NO_WINDOW, OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE},
-        UI::WindowsAndMessaging::FindWindowW,
+        Foundation::{ERROR_FILE_NOT_FOUND, HWND, WAIT_OBJECT_0},
+        System::Threading::{
+            CREATE_NO_WINDOW, INFINITE, OpenMutexW, OpenProcess, PROCESS_SYNCHRONIZE,
+            SYNCHRONIZATION_SYNCHRONIZE, WaitForSingleObject,
+        },
+        UI::WindowsAndMessaging::{FindWindowW, GetWindowThreadProcessId},
     },
-    core::{HSTRING, Owned, PCWSTR},
+    core::{Error, HSTRING, Owned, PCWSTR, Result},
 };
 
 use crate::program::Program;
@@ -31,6 +34,23 @@ pub fn is_running() -> bool {
             }
             // An elevated agent refuses access, which still proves it exists.
             Err(error) => error.code() != ERROR_FILE_NOT_FOUND.to_hresult(),
+        }
+    }
+}
+
+/// Sleeps until the agent exits. Fails when there is none, or Windows doesn't
+/// let this process wait for it.
+pub fn wait_for_exit() -> Result<()> {
+    let window = find_window().ok_or_else(Error::from_thread)?;
+    let mut id = 0;
+    // SAFETY: a stale window leaves the 0, which can't be opened. The new handle
+    // is owned here only.
+    unsafe {
+        GetWindowThreadProcessId(window, Some(&mut id));
+        let process = Owned::new(OpenProcess(PROCESS_SYNCHRONIZE, false, id)?);
+        match WaitForSingleObject(*process, INFINITE) {
+            WAIT_OBJECT_0 => Ok(()),
+            _ => Err(Error::from_thread()),
         }
     }
 }

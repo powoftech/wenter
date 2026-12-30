@@ -23,7 +23,7 @@ use crate::program::Program;
 
 /// GPUI’s name for its windows. The title alone would match an Explorer window
 /// for a folder too. `scripts/test-start.ps1` notices if GPUI changes it.
-const CLASS: PCWSTR = w!("Zed::Window");
+const CLASS: PCWSTR = w!("GpuiFast::Window");
 
 pub fn find() -> Option<HWND> {
     // SAFETY: both strings outlive the call.

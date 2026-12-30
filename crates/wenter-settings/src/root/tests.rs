@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::{path::PathBuf, time::Duration};
 
 use gpui_kit::{
     AnyWindowHandle, AppContext, Bounds, ElementId, Entity, Render, TestAppContext, Window,
@@ -43,7 +43,7 @@ impl Harness {
         let path = folder.join("config.toml");
         cx.update(|cx| {
             gpui_kit::init(cx);
-            Store::install(path, cx);
+            Store::install(path, Duration::ZERO, cx);
         });
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::new(
@@ -315,15 +315,16 @@ async fn restoring_repairs_a_broken_file(cx: &mut TestAppContext) {
     cx.update_window(harness.window, |_, _, cx| {
         Store::edit(cx, |config| config.tap.presses = 2);
         std::fs::write(&file, "[tap").unwrap();
-        Store::install(file.clone(), cx);
+        Store::install(file.clone(), Duration::ZERO, cx);
         assert_eq!(
             Store::global(cx).read(cx).problem(),
             Some(&Problem::Unreadable)
         );
         Store::restore_defaults(cx);
-        assert_eq!(Store::global(cx).read(cx).problem(), None);
     })
     .unwrap();
+    let problem = cx.update(|cx| Store::global(cx).read(cx).problem().cloned());
+    assert_eq!(problem, None);
     assert_eq!(harness.saved(), Config::default());
     assert!(std::fs::read_to_string(&file).unwrap().contains("[tap]"));
 }
@@ -525,7 +526,7 @@ async fn options_for_automatic_centering_need_their_switch(cx: &mut TestAppConte
             .click("choice", cx);
     })
     .unwrap();
-    for key in ["down", "down", "enter"] {
+    for key in ["down", "enter"] {
         cx.run_until_parked();
         cx.update_window(harness.window, |_, window, cx| {
             window.render_frame(cx);
@@ -557,8 +558,8 @@ async fn a_size_can_switch_to_pixels_and_back(cx: &mut TestAppContext) {
     let open = |window: &mut Window, cx: &mut gpui_kit::App| {
         window.within(("preset", 0_usize)).click("choice", cx);
     };
+    // The menu starts at the current unit.
     step(&open);
-    step(&|window, cx| window.press("down", cx));
     step(&|window, cx| window.press("down", cx));
     step(&|window, cx| window.press("enter", cx));
     let pixels = first();
