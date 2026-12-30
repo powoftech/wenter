@@ -1,7 +1,9 @@
 //! A few characters on top of a window, telling the size it just got. The
 //! label exists only while you can see it.
 
-use std::cell::RefCell;
+mod drawing;
+
+use std::{cell::RefCell, ffi::c_void};
 
 use wenter_core::{
     config::ModeChoice,
@@ -10,7 +12,7 @@ use wenter_core::{
 use wenter_windows::{Target, text_scale};
 use windows::{
     Win32::{
-        Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, SIZE, WPARAM},
+        Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM},
         Graphics::{Dwm::*, Gdi::*},
         System::LibraryLoader::GetModuleHandleW,
         UI::{
@@ -18,56 +20,26 @@ use windows::{
             WindowsAndMessaging::*,
         },
     },
-    core::{Error, HSTRING, Owned, PCWSTR, Result, w},
+    core::{Error, PCWSTR, Result, w},
 };
 
-use super::theme;
+use drawing::{Colors, Drawing};
 
 const CLASS: PCWSTR = w!("wenter-size-label");
 const SHOWN_MS: u32 = 1000;
 const TIMER: usize = 1;
 /// Lengths at normal scale.
-const FONT_HEIGHT: f32 = 28.;
+const FONT_HEIGHT: f32 = 24.;
 const PADDING: Extent = Extent {
     width: 20,
-    height: 10,
+    height: 12,
 };
 const NORMAL_DPI: f32 = 96.;
 
 /// The label on screen.
 struct Label {
     window: HWND,
-    text: Vec<u16>,
-    font: Owned<HFONT>,
-    colors: Colors,
-}
-
-struct Colors {
-    text: COLORREF,
-    background: COLORREF,
-}
-
-impl Colors {
-    fn new(mode: ModeChoice) -> Self {
-        if theme::is_contrast() {
-            // SAFETY: no pointers involved.
-            let system = |index| COLORREF(unsafe { GetSysColor(index) });
-            return Self {
-                text: system(COLOR_WINDOWTEXT),
-                background: system(COLOR_WINDOW),
-            };
-        }
-        let gray = |level: u32| COLORREF(level << 16 | level << 8 | level);
-        let (text, background) = if theme::is_app_light(mode) {
-            (0x1A, 0xF9)
-        } else {
-            (0xFF, 0x2C)
-        };
-        Self {
-            text: gray(text),
-            background: gray(background),
-        }
-    }
+    drawing: Drawing,
 }
 
 thread_local! {
@@ -85,14 +57,13 @@ pub fn show(text: &str, target: Target, mode: ModeChoice) -> Result<()> {
         Some(window) => window,
         None => create()?,
     };
-    let label = Label {
-        window,
-        text: text.encode_utf16().collect(),
-        font: font(FONT_HEIGHT * scale * text_scale())?,
-        colors: Colors::new(mode),
-    };
-    let place = place_for(label.measure(), scale, over);
-    LABEL.set(Some(label));
+    let height = FONT_HEIGHT * scale * text_scale();
+    let drawing = Drawing::new(text, height, Colors::new(mode))?;
+    let border = drawing.colors.border;
+    let border = border.unwrap_or(COLORREF(DWMWA_COLOR_DEFAULT));
+    set_attribute(window, DWMWA_BORDER_COLOR, &border);
+    let place = place_for(drawing.measure(window), scale, over);
+    LABEL.set(Some(Label { window, drawing }));
     let Extent { width, height } = place.extent();
     // SAFETY: the window belongs to this thread.
     unsafe {
@@ -140,16 +111,17 @@ fn create() -> Result<HWND> {
         )?;
         // Layered windows stay invisible until they get an opacity.
         SetLayeredWindowAttributes(window, COLORREF(0), u8::MAX, LWA_ALPHA)?;
-        let rounded = DWMWCP_ROUND;
-        // Only looks.
-        let _ = DwmSetWindowAttribute(
-            window,
-            DWMWA_WINDOW_CORNER_PREFERENCE,
-            (&raw const rounded).cast(),
-            size_of_val(&rounded) as u32,
-        );
+        set_attribute(window, DWMWA_WINDOW_CORNER_PREFERENCE, &DWMWCP_ROUND);
         Ok(window)
     }
+}
+
+/// Changes only looks, so it doesn't matter if it fails.
+fn set_attribute<T>(window: HWND, attribute: DWMWINDOWATTRIBUTE, value: &T) {
+    let pointer: *const c_void = (&raw const *value).cast();
+    // SAFETY: callers pass the plain-data type documented for the attribute,
+    // which Windows copies.
+    let _ = unsafe { DwmSetWindowAttribute(window, attribute, pointer, size_of_val(value) as u32) };
 }
 
 /// The scale of the monitor that shows a window.
@@ -163,33 +135,6 @@ fn scale_for(window: HWND) -> f32 {
     read.map_or(1., |()| x as f32 / NORMAL_DPI)
 }
 
-fn font(height: f32) -> Result<Owned<HFONT>> {
-    // SAFETY: Windows copies the name.
-    unsafe {
-        let font = CreateFontW(
-            // Negative means the height of the characters.
-            -height.round() as i32,
-            0,
-            0,
-            0,
-            FW_SEMIBOLD.0 as i32,
-            0,
-            0,
-            0,
-            DEFAULT_CHARSET,
-            OUT_DEFAULT_PRECIS,
-            CLIP_DEFAULT_PRECIS,
-            CLEARTYPE_QUALITY,
-            Default::default(),
-            &HSTRING::from("Segoe UI"),
-        );
-        if font.is_invalid() {
-            return Err(Error::from_thread());
-        }
-        Ok(Owned::new(font))
-    }
-}
-
 fn place_for(text: Extent, scale: f32, over: Rect) -> Rect {
     let padded = |text: i32, padding: i32| text + 2 * (padding as f32 * scale).round() as i32;
     over.center(Extent {
@@ -199,37 +144,14 @@ fn place_for(text: Extent, scale: f32, over: Rect) -> Rect {
 }
 
 impl Label {
-    fn measure(&self) -> Extent {
-        let mut size = SIZE::default();
-        // SAFETY: the device context is released, with its old font back in it.
-        unsafe {
-            let context = GetDC(Some(self.window));
-            let old = SelectObject(context, (*self.font).into());
-            let _ = GetTextExtentPoint32W(context, &self.text, &mut size);
-            SelectObject(context, old);
-            ReleaseDC(Some(self.window), context);
-        }
-        Extent {
-            width: size.cx,
-            height: size.cy,
-        }
-    }
-
     fn paint(&mut self) {
         let mut area = RECT::default();
         let mut painting = PAINTSTRUCT::default();
-        // SAFETY: everything selected or made for painting is undone or freed.
+        // SAFETY: called while Windows asks for painting, which ends here too.
         unsafe {
             let context = BeginPaint(self.window, &mut painting);
             let _ = GetClientRect(self.window, &mut area);
-            let brush = Owned::new(CreateSolidBrush(self.colors.background));
-            FillRect(context, &area, *brush);
-            SetBkMode(context, TRANSPARENT);
-            SetTextColor(context, self.colors.text);
-            let old = SelectObject(context, (*self.font).into());
-            let format = DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX;
-            DrawTextW(context, &mut self.text, &mut area, format);
-            SelectObject(context, old);
+            self.drawing.paint(context, area);
             let _ = EndPaint(self.window, &painting);
         }
     }
@@ -276,10 +198,28 @@ mod tests {
             width: 60,
             height: 30,
         };
-        for (scale, width, height) in [(1., 100, 50), (1.5, 120, 60)] {
+        for (scale, width, height) in [(1., 100, 54), (1.5, 120, 66)] {
             let place = place_for(text, scale, over);
             assert_eq!(place.extent(), Extent { width, height });
             assert_eq!(place, over.center(place.extent()));
+        }
+    }
+
+    /// Shows the label over the window in front, for a second in each mode.
+    #[test]
+    #[ignore = "only for looking at"]
+    fn show_labels() {
+        for mode in [ModeChoice::Light, ModeChoice::Dark] {
+            let target = Target::foreground().expect("a window is in front");
+            show("1280 × 720", target, mode).unwrap();
+            let mut message = MSG::default();
+            while LABEL.with_borrow(Option::is_some) {
+                // SAFETY: `message` is valid for writes.
+                unsafe {
+                    let _ = GetMessageW(&mut message, None, 0, 0);
+                    DispatchMessageW(&message);
+                }
+            }
         }
     }
 }
