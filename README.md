@@ -17,7 +17,7 @@ Centers and resizes the active window on Windows 11.
 - Settings open the first time you start Wenter. After that it starts in the notification area, unless you turn on **Always open settings at start**.
 - Click its icon for settings, or right-click it to pause or exit. Opening Wenter again also shows settings.
 - English and Vietnamese. It follows Windows unless you choose a language in settings.
-- Light or dark, and any accent color. Both follow Windows unless you choose your own.
+- Light or dark, like Windows or as you choose, with the accent color of Windows.
 - Works with the keyboard, Narrator, contrast themes and the text size set in Windows.
 
 ## Install
@@ -68,7 +68,10 @@ size = "own" # or "shared" or "keep"
 presets = [{ width = 60, height = 80 }]
 ```
 
-Version 0.1.0 can't read sizes in pixels. If you go back to it, remove them first.
+Version 0.1.0 can't read sizes in pixels. If you go back to it, remove them first. Accent colors set in
+versions up to 0.3.0 are ignored now.
+
+The settings window remembers its place in `%LOCALAPPDATA%\wenter\window.toml`.
 
 ## Privacy
 
@@ -150,4 +153,5 @@ wingetcreate update Wenter.Wenter --version 0.4.0 --urls https://github.com/powo
 
 ## License
 
-[Apache-2.0](LICENSE). The libraries' licenses are installed next to `wenter.exe`.
+[Apache-2.0](LICENSE). The libraries' licenses are installed next to `wenter.exe`. The settings window's icons are
+Microsoft's [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons), under the MIT license.

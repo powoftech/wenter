@@ -1,34 +1,39 @@
-use std::rc::Rc;
-
-use gpui_kit::assets::IconName;
-use gpui_kit::component::{
-    Disableable, Icon,
-    button::Button,
-    menu::{DropdownMenu, PopupMenu, PopupMenuItem},
+use gpui_kit::{
+    component::{
+        Disableable, Icon as Drawing, Sizable,
+        button::{Button, ButtonVariants},
+        h_flex,
+        menu::{DropdownMenu, PopupMenu, PopupMenuItem},
+    },
+    prelude::*,
+    *,
 };
-use gpui_kit::{prelude::*, *};
 use wenter_core::{
     config::{AppName, AppRule, AppSize, Config, MAX_APPS},
     text::AppsText,
 };
-use wenter_windows::{OpenApp, open_apps};
+use wenter_windows::OpenApp;
 
-use super::named_switch;
+use super::toggle;
 use crate::{
-    catalog::Catalog,
+    catalog::{Catalog, Entry},
     components::{
-        app_card::AppHeader,
+        card::{Card, surface},
         choice::Choice,
-        page::{Group, Page},
+        expander::Expander,
+        icons::Icon,
+        page::{Page, Section, empty_message},
         popup_button::popup_button,
         preset_list::{PresetList, SizesOf},
         setting_row::SettingRow,
     },
     store::{Replaced, Store},
+    theme::{TypeScale, scaled},
 };
 
 /// The most of the list of open apps to show without scrolling.
 const MENU_HEIGHT: Pixels = px(320.);
+const ICON_SIZE: f32 = 20.;
 
 /// What Wenter does in each app.
 pub struct AppsPage {
@@ -40,30 +45,44 @@ pub struct AppsPage {
     open: Vec<AppName>,
     /// Editors for apps with their own sizes, made when they are first shown.
     sizes: Vec<(AppName, Entity<PresetList>)>,
-    _on_replaced: Subscription,
+    _subscriptions: [Subscription; 3],
 }
 
 impl AppsPage {
-    pub fn new(cx: &mut Context<Self>) -> Self {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let store = Store::global(cx);
         Self {
             add: cx.focus_handle(),
             catalog: None,
             open: Vec::new(),
             sizes: Vec::new(),
-            // These hold what was typed into them, so they start again.
-            _on_replaced: cx.subscribe(&Store::global(cx), |this, _, _: &Replaced, cx| {
-                this.sizes.clear();
-                cx.notify();
-            }),
+            _subscriptions: [
+                cx.observe(&store, |_, _, cx| cx.notify()),
+                // These hold what was typed into them, so they start again.
+                cx.subscribe(&store, |this, _, _: &Replaced, cx| {
+                    this.sizes.clear();
+                    cx.notify();
+                }),
+                // Other apps may have opened or closed meanwhile.
+                cx.observe_window_activation(window, |this, window, cx| {
+                    if let Some(catalog) = &this.catalog
+                        && window.is_window_active()
+                    {
+                        catalog.update(cx, Catalog::refresh);
+                    }
+                }),
+            ],
         }
     }
 
     fn catalog(&mut self, cx: &mut Context<Self>) -> Entity<Catalog> {
-        let make = || {
-            let config = Store::config(cx).clone();
-            cx.new(|cx| Catalog::load_all(&config, cx))
-        };
-        self.catalog.get_or_insert_with(make).clone()
+        self.catalog
+            .get_or_insert_with(|| {
+                let catalog = cx.new(Catalog::new);
+                cx.observe(&catalog, |_, _, cx| cx.notify()).detach();
+                catalog
+            })
+            .clone()
     }
 
     fn is_open(&self, app: &AppName) -> bool {
@@ -81,8 +100,6 @@ impl AppsPage {
 
     /// A new one shows its settings at once, since that is what comes next.
     fn add(&mut self, app: &OpenApp, cx: &mut Context<Self>) {
-        self.catalog(cx)
-            .update(cx, |catalog, cx| catalog.load_one(app, cx));
         let rule = AppRule::new(app.name.clone(), app.location.clone());
         Store::edit(cx, |config| config.apps.push(rule));
         self.open.push(app.name.clone());
@@ -117,49 +134,45 @@ impl AppsPage {
         rule: &AppRule,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Group {
+    ) -> Expander {
         let name = &rule.name;
         let is_open = self.is_open(name);
-        let (toggled, removed) = (name.clone(), name.clone());
+        let entry = self.catalog(cx).read(cx).get(name);
         let (this, this_too) = (cx.weak_entity(), cx.weak_entity());
-        let header = AppHeader::new(
-            text,
-            rule,
-            self.catalog(cx).read(cx).get(name),
-            is_open,
-            move |_, cx| {
-                let _ = this.update(cx, |this, cx| this.toggle(&toggled, cx));
-            },
-            move |window, cx| {
-                let _ = this_too.update(cx, |this, cx| this.remove(&removed, window, cx));
-            },
-        );
-        let group = Group::new().row(header);
+        let (toggled, removed) = (name.clone(), name.clone());
+        let header = header(text, rule, entry, move |window, cx| {
+            let _ = this_too.update(cx, |this, cx| this.remove(&removed, window, cx));
+        });
+        let expander = Expander::new(app_id(name), header, is_open, move |_, cx| {
+            let _ = this.update(cx, |this, cx| this.toggle(&toggled, cx));
+        });
+        // Nobody sees the rest of a closed one, and there may be many.
         if !is_open {
-            return group;
+            return expander;
         }
-        let group = group.row(size_choice(name, rule.size, text));
-        let group = if rule.size == AppSize::Own {
-            group.row(self.sizes(name, window, cx))
-        } else {
-            group
-        };
-        group
-            .row(app_switch(
+        expander
+            .child(size_row(name, rule.size, text))
+            .when(rule.size == AppSize::Own, |expander| {
+                expander.child(self.sizes(name, window, cx))
+            })
+            .child(app_switch(
+                "new-windows",
                 name,
                 text.new_windows,
                 |rule| rule.new_windows,
                 |rule, on| rule.new_windows = on,
                 cx,
             ))
-            .row(app_switch(
+            .child(app_switch(
+                "restored-windows",
                 name,
                 text.restored_windows,
                 |rule| rule.restored_windows,
                 |rule, on| rule.restored_windows = on,
                 cx,
             ))
-            .row(app_switch(
+            .child(app_switch(
+                "triggers",
                 name,
                 text.triggers,
                 |rule| rule.triggers,
@@ -176,19 +189,18 @@ impl AppsPage {
         let is_full = Store::config(cx).apps.len() >= MAX_APPS;
         let (this, catalog) = (cx.weak_entity(), self.catalog(cx));
         let button: Button = popup_button("add-app", &self.add)
-            .icon(Icon::new(IconName::Plus))
+            .icon(Drawing::new(Icon::Plus).size(scaled(16.)))
             .label(text.add)
             .dropdown_caret(true)
             .disabled(is_full);
         button.dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, cx| {
-            // Looked up each time the menu opens.
-            let apps = not_listed(open_apps(), Store::config(cx));
             let catalog = catalog.read(cx);
-            let named = apps
+            let apps = not_listed(catalog.open_apps().to_vec(), Store::config(cx));
+            let apps = apps
                 .into_iter()
-                .map(|app| (label(catalog.get(&app.name).name, &app.name), app))
+                .map(|app| (catalog.get(&app.name), app))
                 .collect();
-            choices(menu, named, text, &this)
+            choices(menu, apps, text, &this)
         })
     }
 }
@@ -197,16 +209,66 @@ impl Render for AppsPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let text = &Store::text(cx).apps;
         let rules = Store::config(cx).apps.clone();
-        let add = Group::new().row(SettingRow::new(
-            text.intro,
-            Some(text.intro_detail),
-            self.add_button(text, cx),
-        ));
-        rules
+        let add = Card(
+            SettingRow::new("add", text.intro)
+                .icon(Icon::Apps)
+                .detail(text.intro_detail)
+                .control(self.add_button(text, cx)),
+        );
+        let apps: Vec<_> = rules
             .iter()
-            .fold(Page::new(text.title).group(add), |page, rule| {
-                page.group(self.app(text, rule, window, cx))
-            })
+            .map(|rule| self.app(text, rule, window, cx))
+            .collect();
+        let empty = apps.is_empty().then(|| {
+            surface(cx).child(empty_message(Icon::App, text.empty, text.empty_detail, cx))
+        });
+        Page::new(text.title)
+            .child(Section::new().child(add))
+            .child(Section::new().children(empty).children(apps))
+    }
+}
+
+/// Windows ignores upper and lower case in file names.
+fn app_id(name: &AppName) -> ElementId {
+    ElementId::Name(name.as_str().to_lowercase().into())
+}
+
+fn app_icon(entry: &Entry) -> AnyElement {
+    match entry.icon.clone() {
+        Some(icon) => img(icon).size(scaled(ICON_SIZE)).into_any_element(),
+        None => Drawing::new(Icon::App)
+            .size(scaled(ICON_SIZE))
+            .into_any_element(),
+    }
+}
+
+/// Who the app is, what is different about it, and a button to remove it.
+fn header(
+    text: &'static AppsText,
+    rule: &AppRule,
+    entry: Entry,
+    on_remove: impl Fn(&mut Window, &mut App) + 'static,
+) -> SettingRow {
+    let icon = app_icon(&entry);
+    let file = rule.name.to_string();
+    let (name, first) = match entry.name {
+        Some(name) => (name, Some(file)),
+        None => (file.into(), None),
+    };
+    let details: Vec<_> = first.into_iter().chain((text.changes)(rule)).collect();
+    let remove = Button::new("remove-app")
+        .icon(Drawing::new(Icon::Delete))
+        .ghost()
+        .small()
+        .tooltip((text.remove)(&name))
+        .on_click(move |_, window, cx| on_remove(window, cx));
+    let row = SettingRow::new("header", name)
+        .picture(icon)
+        .control(remove);
+    if details.is_empty() {
+        row
+    } else {
+        row.detail(details.join(" · "))
     }
 }
 
@@ -222,37 +284,47 @@ fn label(name: Option<SharedString>, file: &AppName) -> String {
 
 fn choices(
     menu: PopupMenu,
-    mut apps: Vec<(String, OpenApp)>,
+    apps: Vec<(Entry, OpenApp)>,
     text: &'static AppsText,
     page: &WeakEntity<AppsPage>,
 ) -> PopupMenu {
     if apps.is_empty() {
         return menu.item(PopupMenuItem::new(text.none_open).disabled(true));
     }
-    apps.sort_by_key(|(label, _)| label.to_lowercase());
+    let mut apps: Vec<_> = apps
+        .into_iter()
+        .map(|(entry, app)| (label(entry.name.clone(), &app.name), entry, app))
+        .collect();
+    apps.sort_by_key(|(label, ..)| label.to_lowercase());
     let menu = menu.max_h(MENU_HEIGHT).scrollable(true);
-    apps.into_iter().fold(menu, |menu, (label, app)| {
+    apps.into_iter().fold(menu, |menu, (label, entry, app)| {
         let page = page.clone();
-        menu.item(PopupMenuItem::new(label).on_click(move |_, _, cx| {
+        let shown = SharedString::from(label);
+        let name = shown.clone();
+        let item = PopupMenuItem::element(move |_, _| {
+            h_flex()
+                .gap_3()
+                .type_body()
+                .child(app_icon(&entry))
+                .child(shown.clone())
+        });
+        menu.item(item.accessibility_label(name).on_click(move |_, _, cx| {
             let _ = page.update(cx, |page, cx| page.add(&app, cx));
         }))
     })
 }
 
-fn size_choice(name: &AppName, current: AppSize, text: &'static AppsText) -> SettingRow {
+fn size_row(name: &AppName, current: AppSize, text: &'static AppsText) -> SettingRow {
     let app = name.clone();
-    let control = Choice {
-        title: format!("{name}: {}", text.size).into(),
-        options: [AppSize::Shared, AppSize::Keep, AppSize::Own]
+    let size = Choice::new(
+        format!("{name}: {}", text.size),
+        [AppSize::Shared, AppSize::Keep, AppSize::Own]
             .map(|size| (size, (text.size_name)(size)))
             .to_vec(),
         current,
-        disabled: false,
-        on_choose: Rc::new(move |size, _, cx| {
-            Store::edit(cx, |config| choose_size(config, &app, size));
-        }),
-    };
-    SettingRow::new(text.size, None, control)
+        move |size, _, cx| Store::edit(cx, |config| choose_size(config, &app, size)),
+    );
+    SettingRow::new("size", text.size).control(size)
 }
 
 /// Own sizes start as a copy of the ones the app had until now.
@@ -268,6 +340,7 @@ fn choose_size(config: &mut Config, app: &AppName, size: AppSize) {
 
 /// A switch bound to one yes-or-no setting of an app.
 fn app_switch(
+    id: &'static str,
     name: &AppName,
     title: &'static str,
     get: fn(&AppRule) -> bool,
@@ -275,11 +348,8 @@ fn app_switch(
     cx: &App,
 ) -> SettingRow {
     let (shown, changed) = (name.clone(), name.clone());
-    named_switch(
+    let on = toggle(
         format!("{name}: {title}"),
-        title,
-        None,
-        false,
         move |config| config.app(&shown).is_some_and(get),
         move |config, on| {
             if let Some(rule) = config.app_mut(&changed) {
@@ -287,7 +357,8 @@ fn app_switch(
             }
         },
         cx,
-    )
+    );
+    SettingRow::new(id, title).control(on)
 }
 
 #[cfg(test)]

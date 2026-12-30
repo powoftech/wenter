@@ -7,7 +7,7 @@ mod vi;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    config::{AccentPreset, Action, AppRule, AppSize, AutoSize, ModeChoice, StoreError, TapKey},
+    config::{Action, AppRule, AppSize, AutoSize, ModeChoice, StoreError, TapKey},
     shortcut::{Shortcut, ShortcutError},
 };
 
@@ -36,6 +36,9 @@ pub struct Text {
     /// Buttons that step a number.
     pub decrease: &'static str,
     pub increase: &'static str,
+    /// Next to a switch.
+    pub on: &'static str,
+    pub off: &'static str,
     pub store_error: fn(&StoreError) -> String,
     pub tray: TrayText,
     pub notice: NoticeText,
@@ -73,11 +76,17 @@ pub struct NoticeText {
 /// Around the pages of the settings window.
 pub struct WindowText {
     pub minimize: &'static str,
+    pub maximize: &'static str,
+    /// Undoes that.
+    pub restore: &'static str,
     pub close: &'static str,
     /// What a screen reader calls the list of pages.
     pub pages: &'static str,
     pub collapse_sidebar: &'static str,
     pub expand_sidebar: &'static str,
+    /// Buttons that open and close a card, given its title.
+    pub show_more: fn(&str) -> String,
+    pub hide_more: fn(&str) -> String,
 }
 
 pub struct BannerText {
@@ -126,7 +135,11 @@ pub struct SizeText {
     pub preset_height: fn(usize) -> String,
     pub preset_unit: fn(usize) -> String,
     pub add: &'static str,
-    pub remove: fn(usize) -> String,
+    /// What a screen reader calls the menu of a size.
+    pub options: fn(usize) -> String,
+    pub move_up: &'static str,
+    pub move_down: &'static str,
+    pub remove: &'static str,
 }
 
 pub struct AutomaticText {
@@ -148,6 +161,9 @@ pub struct AppsText {
     pub add: &'static str,
     /// Instead of the list of open apps.
     pub none_open: &'static str,
+    /// Instead of the list of exceptions.
+    pub empty: &'static str,
+    pub empty_detail: &'static str,
     pub size: &'static str,
     pub size_name: fn(AppSize) -> &'static str,
     pub new_windows: &'static str,
@@ -155,8 +171,6 @@ pub struct AppsText {
     pub triggers: &'static str,
     /// What is different about an app, in a few words each.
     pub changes: fn(&AppRule) -> Vec<String>,
-    pub show_settings: fn(&str) -> String,
-    pub hide_settings: fn(&str) -> String,
     pub remove: fn(&str) -> String,
 }
 
@@ -166,24 +180,16 @@ pub struct AppearanceText {
     pub contrast_theme: &'static str,
     pub contrast_theme_detail: &'static str,
     pub mode: &'static str,
+    pub mode_detail: &'static str,
     pub mode_name: fn(ModeChoice) -> &'static str,
-    pub accent: &'static str,
-    pub accent_detail: &'static str,
-    pub accent_system: &'static str,
-    pub accent_name: fn(AccentPreset) -> &'static str,
-    pub custom: &'static str,
-    /// What a screen reader calls that button.
-    pub custom_button: &'static str,
-    pub hue: &'static str,
-    pub saturation: &'static str,
-    pub lightness: &'static str,
-    pub code: &'static str,
-    pub code_error: &'static str,
-    pub adjusted: &'static str,
 }
 
 pub struct GeneralText {
     pub title: &'static str,
+    /// Heading of the settings about starting.
+    pub start: &'static str,
+    /// Heading of the settings file and version.
+    pub about: &'static str,
     pub start_at_login: &'static str,
     pub start_at_login_detail: &'static str,
     pub open_settings_on_start: &'static str,
@@ -191,6 +197,7 @@ pub struct GeneralText {
     pub language: &'static str,
     pub language_system: &'static str,
     pub version: &'static str,
+    pub icons: &'static str,
     pub file: &'static str,
     pub file_detail: &'static str,
     pub open_file: &'static str,

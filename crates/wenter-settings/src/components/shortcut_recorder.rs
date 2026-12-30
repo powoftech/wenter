@@ -6,7 +6,8 @@ use wenter_core::{
     text::TriggersText,
 };
 
-use crate::store::Store;
+use super::key_caps::key_caps;
+use crate::{store::Store, theme::scaled};
 
 /// Shows the shortcut of an action. Click it, then press the new one. Escape
 /// cancels, and Tab moves on as usual. Whoever shows this also shows its
@@ -133,14 +134,11 @@ impl Render for ShortcutRecorder {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let text = &Store::text(cx).triggers;
         let shortcut = Store::config(cx).trigger(self.action);
-        let (label, name) = if self.recording {
-            (text.recording.to_owned(), text.recording.to_owned())
+        let keys = shortcut.keys;
+        let name = if self.recording {
+            text.recording.to_owned()
         } else {
-            let keys = shortcut.keys;
-            (
-                keys.to_string(),
-                format!("{}, {keys}", (text.action)(self.action)),
-            )
+            format!("{}, {keys}", (text.action)(self.action))
         };
         div()
             .capture_key_down(
@@ -149,7 +147,12 @@ impl Render for ShortcutRecorder {
             .child(
                 Button::new(("record-shortcut", self.action as usize))
                     .track_focus(&self.focus)
-                    .label(label)
+                    .map(|this| match self.recording {
+                        true => this.label(text.recording),
+                        false => this.child(key_caps(keys, cx)),
+                    })
+                    // Keys have edges of their own, close to those of the button.
+                    .px(scaled(5.))
                     .accessibility_label(name)
                     .selected(self.recording)
                     .disabled(!shortcut.enabled)

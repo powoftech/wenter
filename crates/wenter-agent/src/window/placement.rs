@@ -6,7 +6,6 @@ use wenter_core::{
     geometry::{Extent, Insets, Rect, next_monitor},
     history::{History, Placement},
 };
-use wenter_process::settings_window;
 use wenter_windows::{Monitor, Target};
 use windows::{Win32::Foundation::E_FAIL, core::Result};
 
@@ -85,10 +84,8 @@ pub fn move_to_next_monitor(target: Target, size: &Size, history: &mut History) 
     Ok(())
 }
 
-/// Wenter's own settings are made for one size.
 fn can_resize(target: Target, size: &Size) -> bool {
-    let is_settings = || settings_window::find() == Some(target.handle());
-    size.resize && (target.is_resizable() || (size.force_non_resizable && !is_settings()))
+    size.resize && (target.is_resizable() || size.force_non_resizable)
 }
 
 /// Without a wanted size, the window keeps its own. Returns the outer

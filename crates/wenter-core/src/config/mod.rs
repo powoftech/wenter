@@ -9,9 +9,7 @@ mod size;
 mod store;
 
 pub use action::Action;
-pub use appearance::{
-    AccentChoice, AccentPreset, Appearance, ColorError, ModeChoice, Rgb, SidebarState,
-};
+pub use appearance::{Appearance, ModeChoice, SidebarState};
 pub use apps::{AppName, AppRule, AppSize, MAX_APPS};
 pub use automatic::Occasion;
 pub use first_start::{opens_settings_at_start, remember_start};

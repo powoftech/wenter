@@ -1,15 +1,18 @@
 use std::ops::RangeInclusive;
 
-use gpui_kit::assets::IconName;
 use gpui_kit::component::{
-    ActiveTheme, Icon, Sizable, ThemeStyled,
+    ActiveTheme, Icon as Drawing,
     input::{Input, InputEvent, InputState},
 };
 use gpui_kit::{prelude::*, *};
 
-use crate::store::Store;
+use super::icons::Icon;
+use crate::{
+    store::Store,
+    theme::{self, scaled},
+};
 
-/// A whole number with buttons to step it.
+/// A whole number with buttons to step it, framed like Windows' text boxes.
 ///
 /// GPUI Kit's own `NumberInput` leaves the part that takes focus without a
 /// name, so a screen reader would only say "edit".
@@ -68,52 +71,68 @@ impl RenderOnce for NumberField {
         let focused = !self.disabled && self.state.focus_handle(cx).is_focused(window);
         let text = Store::text(cx);
         let theme = cx.theme();
-        let (color, hover, pressed) = (
-            theme.secondary_foreground,
-            theme.input.opacity(0.2),
-            theme.input.opacity(0.4),
+        let (hover, hover_text, pressed) = (
+            theme.accent,
+            theme.accent_foreground,
+            theme.secondary_active,
         );
-        let step_button = move |button: base::Button, name: &'static str, icon: IconName| {
+        let step_button = move |button: base::Button, name: &'static str, icon: Icon| {
             button
                 .accessibility_label(name)
                 .flex()
                 .items_center()
                 .justify_center()
-                .h_full()
-                .min_w_8()
-                .text_color(color)
-                .hover(move |style| style.bg(hover))
+                .w(scaled(28.))
+                .hover(move |style| style.bg(hover).text_color(hover_text))
                 .active(move |style| style.bg(pressed))
-                .child(Icon::new(icon).small())
+                .child(Drawing::new(icon).size(scaled(10.)))
         };
         let content = base::NumberInput::new(&self.state)
             .accessibility_label(self.name.clone())
             .disabled(self.disabled)
             .size_full()
-            .decrement_button(move |button| step_button(button, text.decrease, IconName::Minus))
+            .controls_right()
+            .decrement_button(move |button| step_button(button, text.decrease, Icon::ChevronDown))
             .input(
                 Input::new(&self.state)
                     .aria_label(self.name)
                     .appearance(false)
                     .disabled(self.disabled)
                     .h_full()
-                    .gap_0()
-                    .text_align(TextAlign::Center),
+                    .gap_0(),
             )
-            .increment_button(move |button| step_button(button, text.increase, IconName::Plus));
-        div()
-            .w_32()
-            .h_8()
-            .rounded(cx.theme().radius)
-            .bg(cx.theme().secondary)
-            .border_1()
-            .border_color(if focused {
-                cx.theme().ring
-            } else {
-                cx.theme().input
-            })
-            .when(self.disabled, |this| this.opacity(0.5))
+            .increment_button(move |button| step_button(button, text.increase, Icon::ChevronUp));
+        field_frame(focused, self.disabled, cx)
+            .w(scaled(104.))
             .child(content)
-            .when(focused, |this| this.focus_ring_style(window, cx))
     }
+}
+
+/// The edges of a text box. The line below it shows where to type, and turns
+/// into a thicker one in the accent color while it has focus.
+fn field_frame(focused: bool, disabled: bool, cx: &App) -> Div {
+    let (theme, palette) = (cx.theme(), theme::palette(cx));
+    let (line, height) = if focused {
+        (theme.primary, px(2.))
+    } else {
+        (palette.strong_stroke, px(1.))
+    };
+    div()
+        .relative()
+        .h_8()
+        .rounded(theme.radius)
+        .overflow_hidden()
+        .border_1()
+        .border_color(palette.control_stroke)
+        .bg(if focused { palette.field } else { theme.button })
+        .when(disabled, |this| this.opacity(0.5))
+        .child(
+            div()
+                .absolute()
+                .bottom_0()
+                .left_0()
+                .right_0()
+                .h(height)
+                .bg(line),
+        )
 }

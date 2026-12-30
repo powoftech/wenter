@@ -102,7 +102,7 @@ fn qualifies(target: Target, dialogs: bool) -> bool {
         && !target.is_maximized()
         && !target.is_snapped()
         && (dialogs || !target.is_dialog())
-        // It opens in the center by itself.
+        // Wenter's own settings open where they were closed.
         && settings_window::find() != Some(target.handle())
 }
 

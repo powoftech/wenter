@@ -8,7 +8,7 @@ use std::{path::PathBuf, time::Duration};
 
 use gpui_kit::{prelude::*, *};
 use wenter_core::{
-    config::{self, AccentChoice, Appearance, Config},
+    config::{self, Config},
     text::{Language, Text},
 };
 
@@ -22,8 +22,6 @@ pub const SAVE_DELAY: Duration = Duration::from_millis(150);
 
 pub struct Store {
     config: Config,
-    /// Shown while a color is being chosen, before it is saved.
-    accent_preview: Option<AccentChoice>,
     /// Follows the language setting.
     pub text: &'static Text,
     path: PathBuf,
@@ -73,26 +71,9 @@ impl Store {
         cx.global::<GlobalStore>().0.read(cx).text
     }
 
-    /// How to look right now, which is not always what is saved.
-    pub fn look(cx: &App) -> Appearance {
-        let store = cx.global::<GlobalStore>().0.read(cx);
-        let saved = &store.config.appearance;
-        Appearance {
-            accent: store.accent_preview.unwrap_or(saved.accent),
-            ..saved.clone()
-        }
-    }
-
-    /// Shows an accent color without saving it. The next edit ends this.
-    pub fn preview_accent(accent: AccentChoice, cx: &mut App) {
-        Self::global(cx).update(cx, |store, _| store.accent_preview = Some(accent));
-        theme::refresh(cx);
-    }
-
     /// Changes the settings and saves them if anything is different.
     pub fn edit(cx: &mut App, change: impl FnOnce(&mut Config)) {
         Self::global(cx).update(cx, |store, cx| {
-            store.accent_preview = None;
             let mut config = store.config.clone();
             change(&mut config);
             let config = config.normalized();
@@ -106,7 +87,6 @@ impl Store {
     /// Saves the defaults, even over a file with a mistake.
     pub fn restore_defaults(cx: &mut App) {
         Self::global(cx).update(cx, |store, cx| {
-            store.accent_preview = None;
             store.replace(Config::default(), cx);
             store.flush(cx);
             cx.emit(Replaced);
@@ -126,7 +106,6 @@ impl Store {
             let problem = match config::load(&store.path) {
                 Ok(config) => {
                     if config != store.config {
-                        store.accent_preview = None;
                         store.adopt(config, cx);
                         cx.emit(Replaced);
                     }
@@ -157,7 +136,6 @@ impl Store {
         Self {
             text: apply_language(config.general.language.language()),
             config,
-            accent_preview: None,
             _file_task: file_watch::watch(&path, cx, Self::reload),
             path,
             problem,

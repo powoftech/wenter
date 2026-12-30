@@ -8,3 +8,4 @@ pub mod names;
 pub mod shortcut;
 pub mod tap;
 pub mod text;
+pub mod window_place;

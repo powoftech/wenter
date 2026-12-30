@@ -1,20 +1,23 @@
-use std::rc::Rc;
-
-use gpui_kit::assets::IconName;
 use gpui_kit::component::{
-    ActiveTheme, Disableable, Icon, Sizable,
+    Disableable, Icon as Drawing,
     button::{Button, ButtonVariants},
     h_flex,
     input::InputState,
-    label::Label,
+    menu::{DropdownMenu, PopupMenuItem},
     v_flex,
 };
 use gpui_kit::{prelude::*, *};
 use wenter_core::config::{AppName, Config, MAX_PRESETS, Preset, Unit};
 use wenter_windows::Monitor;
 
-use super::{choice::Choice, number_field::NumberField, size_preview::SizePreview};
-use crate::store::Store;
+use super::{
+    choice::Choice, icons::Icon, number_field::NumberField, popup_button::popup_button,
+    size_preview::SizePreview,
+};
+use crate::{
+    store::Store,
+    theme::{TypeScale, scaled},
+};
 
 /// Which sizes to edit.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,7 +63,8 @@ struct Row {
     id: usize,
     preset: Preset,
     fields: Fields,
-    remove: FocusHandle,
+    /// The focus of its menu button.
+    menu: FocusHandle,
 }
 
 /// What the numbers are typed into. Made again for another unit.
@@ -145,7 +149,7 @@ impl PresetList {
             id,
             preset,
             fields: Fields::new(id, preset, window, cx),
-            remove: cx.focus_handle(),
+            menu: cx.focus_handle(),
         });
     }
 
@@ -162,12 +166,27 @@ impl PresetList {
         {
             self.rows.remove(index);
             self.save(cx);
-            // The focused button is gone. The last one left is disabled.
-            let next = match self.rows.get(index) {
-                Some(row) if self.rows.len() > 1 => &row.remove,
-                _ => &self.add,
-            };
+            // The focused button is gone.
+            let next = self.rows.get(index).map_or(&self.add, |row| &row.menu);
             window.focus(next, cx);
+        }
+    }
+
+    /// Changes places with the size before or after this one.
+    fn swap(&mut self, id: usize, step: Step, cx: &mut Context<Self>) {
+        if let Some(index) = self.rows.iter().position(|row| row.id == id)
+            && let Some(other) = step.from(index, self.rows.len())
+        {
+            self.rows.swap(index, other);
+            self.save(cx);
+        }
+    }
+
+    /// Starts typing a size that was clicked in the picture.
+    fn select(&self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(row) = self.rows.get(index) {
+            window.focus(&row.fields.width.focus_handle(cx), cx);
+            cx.notify();
         }
     }
 
@@ -194,16 +213,59 @@ impl PresetList {
         cx.notify();
     }
 
-    fn preview(&self, window: &Window, cx: &App) -> Option<SizePreview> {
+    fn preview(&self, window: &Window, cx: &Context<Self>) -> Option<SizePreview> {
         let active = self
             .rows
             .iter()
             .position(|row| row.fields.are_focused(window, cx));
+        let this = cx.weak_entity();
         Some(SizePreview::new(
             Monitor::primary()?,
             self.presets(),
             active,
+            move |index, window, cx| {
+                let _ = this.update(cx, |this, cx| this.select(index, window, cx));
+            },
         ))
+    }
+
+    fn menu_button(
+        &self,
+        index: usize,
+        row: &Row,
+        disabled: bool,
+        cx: &Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let text = &Store::text(cx).size;
+        let (this, id, count) = (cx.weak_entity(), row.id, self.rows.len());
+        let button: Button = popup_button("options", &row.menu)
+            .icon(Drawing::new(Icon::More))
+            .ghost()
+            .accessibility_label((text.options)(index + 1))
+            .disabled(disabled);
+        button.dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
+            let step = |step: Step, label, icon| {
+                let this = this.clone();
+                PopupMenuItem::new(label)
+                    .icon(Drawing::new(icon))
+                    .disabled(step.from(index, count).is_none())
+                    .on_click(move |_, _, cx| {
+                        let _ = this.update(cx, |this, cx| this.swap(id, step, cx));
+                    })
+            };
+            let this = this.clone();
+            menu.item(step(Step::Up, text.move_up, Icon::ArrowUp))
+                .item(step(Step::Down, text.move_down, Icon::ArrowDown))
+                .separator()
+                .item(
+                    PopupMenuItem::new(text.remove)
+                        .icon(Drawing::new(Icon::Delete))
+                        .disabled(count == 1)
+                        .on_click(move |_, window, cx| {
+                            let _ = this.update(cx, |this, cx| this.remove(id, window, cx));
+                        }),
+                )
+        })
     }
 
     fn render_row(
@@ -217,15 +279,16 @@ impl PresetList {
         let (position, id) = (index + 1, row.id);
         let field = |name: String, state| NumberField::new(state, name).disabled(disabled);
         let this = cx.weak_entity();
-        let unit = Choice {
-            title: (text.preset_unit)(position).into(),
-            options: Unit::ALL.map(|unit| (unit, unit.symbol())).to_vec(),
-            current: row.preset.unit,
-            disabled,
-            on_choose: Rc::new(move |unit, window, cx| {
+        let unit = Choice::new(
+            (text.preset_unit)(position),
+            Unit::ALL.map(|unit| (unit, unit.symbol())).to_vec(),
+            row.preset.unit,
+            move |unit, window, cx| {
                 let _ = this.update(cx, |this, cx| this.set_unit(id, unit, window, cx));
-            }),
-        };
+            },
+        )
+        .disabled(disabled)
+        .min_width(64.);
         h_flex()
             .id(("preset", id))
             .flex_wrap()
@@ -238,19 +301,26 @@ impl PresetList {
                     .child(field((text.preset_width)(position), &row.fields.width))
                     .child("×")
                     .child(field((text.preset_height)(position), &row.fields.height))
-                    // Keeps the fields of all rows in line.
-                    .child(h_flex().w_16().child(unit)),
+                    .child(unit)
+                    .child(self.menu_button(index, row, disabled, cx)),
             )
-            .child(
-                Button::new(("remove", id))
-                    .track_focus(&row.remove)
-                    .icon(Icon::new(IconName::Trash))
-                    .ghost()
-                    .small()
-                    .tooltip((text.remove)(position))
-                    .disabled(disabled || self.rows.len() == 1)
-                    .on_click(cx.listener(move |this, _, window, cx| this.remove(id, window, cx))),
-            )
+    }
+}
+
+/// Where a size moves in the list.
+#[derive(Clone, Copy)]
+enum Step {
+    Up,
+    Down,
+}
+
+impl Step {
+    /// The new place, unless the list ends there.
+    fn from(self, index: usize, count: usize) -> Option<usize> {
+        match self {
+            Self::Up => index.checked_sub(1),
+            Self::Down => Some(index + 1).filter(|next| *next < count),
+        }
     }
 }
 
@@ -265,19 +335,11 @@ impl Render for PresetList {
             .map(|(index, row)| self.render_row(index, row, disabled, cx))
             .collect();
         v_flex()
+            .w_full()
+            .px_4()
+            .py_4()
             .gap_2()
-            .text_sm()
-            // An app's are right below the choice to have them.
-            .when(for_all, |this| {
-                let secondary = cx.theme().muted_foreground;
-                this.child(
-                    v_flex()
-                        .gap_1()
-                        .pb_2()
-                        .child(Label::new(text.presets))
-                        .child(Label::new(text.presets_detail).text_color(secondary)),
-                )
-            })
+            .type_body()
             .children(preview.map(|preview| {
                 h_flex()
                     .justify_center()
@@ -287,15 +349,27 @@ impl Render for PresetList {
             }))
             .children(rows)
             .child(
-                h_flex().child(
+                h_flex().pt_1().child(
                     Button::new("add-preset")
                         .track_focus(&self.add)
-                        .icon(Icon::new(IconName::Plus))
+                        .icon(Drawing::new(Icon::Plus).size(scaled(16.)))
                         .label(text.add)
-                        .small()
                         .disabled(disabled || self.rows.len() >= MAX_PRESETS)
                         .on_click(cx.listener(|this, _, window, cx| this.add(window, cx))),
                 ),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Step;
+
+    #[test]
+    fn sizes_stay_in_the_list() {
+        assert_eq!(Step::Up.from(0, 3), None);
+        assert_eq!(Step::Up.from(2, 3), Some(1));
+        assert_eq!(Step::Down.from(1, 3), Some(2));
+        assert_eq!(Step::Down.from(2, 3), None);
     }
 }

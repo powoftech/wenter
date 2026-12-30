@@ -1,3 +1,6 @@
+use std::rc::Rc;
+
+use gpui_kit::base::TestSupportExt;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{prelude::*, *};
 use wenter_core::{config::Preset, geometry::Rect};
@@ -11,22 +14,31 @@ const LIMIT: Size<f32> = Size {
 /// Room for the number of a size.
 const NUMBER_WIDTH: f32 = 14.;
 
+type OnSelect = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+
 /// A small picture of the screen with every size in its place. It is only for
-/// the eyes, so screen readers get the fields next to it instead.
+/// the eyes and the mouse, so screen readers get the fields next to it instead.
 #[derive(IntoElement)]
 pub struct SizePreview {
     monitor: Monitor,
     presets: Vec<Preset>,
     /// The one being edited.
     active: Option<usize>,
+    on_select: OnSelect,
 }
 
 impl SizePreview {
-    pub fn new(monitor: Monitor, presets: Vec<Preset>, active: Option<usize>) -> Self {
+    pub fn new(
+        monitor: Monitor,
+        presets: Vec<Preset>,
+        active: Option<usize>,
+        on_select: impl Fn(usize, &mut Window, &mut App) + 'static,
+    ) -> Self {
         Self {
             monitor,
             presets,
             active,
+            on_select: Rc::new(on_select),
         }
     }
 
@@ -77,7 +89,14 @@ impl RenderOnce for SizePreview {
             // Side by side, so that numbers of similar sizes stay apart.
             let room = place.extent().width as f32 * scale - NUMBER_WIDTH;
             let shift = (index as f32 * NUMBER_WIDTH).min(room).max(0.);
+            let (on_select, hover) = (self.on_select.clone(), color.opacity(0.18));
             boxed(place)
+                .id(("size", index))
+                .test_support()
+                // Only the one on top is clicked.
+                .occlude()
+                .on_click(move |_, window, cx| on_select(index, window, cx))
+                .when(!is_active, |this| this.hover(move |style| style.bg(hover)))
                 .rounded(px(3.))
                 .border_1()
                 .border_color(color)
@@ -108,7 +127,7 @@ impl RenderOnce for SizePreview {
             .border_1()
             .border_color(theme.border)
             // The part that the taskbar takes stays visible around the rest.
-            .bg(theme.muted_foreground.opacity(0.3))
+            .bg(theme.muted_foreground.opacity(0.25))
             .child(boxed(self.monitor.work).bg(theme.popover))
             .children(sizes)
     }
@@ -128,7 +147,7 @@ mod tests {
             right: width,
             bottom: height,
         };
-        SizePreview::new(Monitor { full, work: full }, presets, None)
+        SizePreview::new(Monitor { full, work: full }, presets, None, |_, _, _| {})
     }
 
     #[test]

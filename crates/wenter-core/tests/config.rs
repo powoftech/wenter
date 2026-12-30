@@ -2,9 +2,8 @@ use std::{fs, path::PathBuf};
 
 use wenter_core::{
     config::{
-        self, AccentChoice, AccentPreset, Action, AppLocation, AppName, AppRule, Appearance,
-        AutoSize, Config, ModeChoice, NewWindows, Occasion, Preset, RestoredWindows, Rgb,
-        SidebarState, StoreError, TapKey,
+        self, Action, AppLocation, AppName, AppRule, Appearance, AutoSize, Config, ModeChoice,
+        NewWindows, Occasion, Preset, RestoredWindows, SidebarState, StoreError, TapKey,
     },
     shortcut::{Shortcut, ShortcutError},
     text::LanguageChoice,
@@ -74,7 +73,6 @@ fn empty_and_overlong_preset_lists_are_fixed() {
 fn invalid_files_are_errors() {
     for (name, text) in [
         ("syntax", "[tap"),
-        ("color", "[appearance]\naccent = \"#12345\"\n"),
         ("mode", "[appearance]\nmode = \"blue\"\n"),
         ("shortcut", "[shortcut]\nkeys = \"C\"\n"),
     ] {
@@ -132,36 +130,29 @@ fn language_is_optional_and_saved_as_a_short_code() {
 
 #[test]
 fn every_look_survives_saving() {
-    let accents = [
-        AccentChoice::System,
-        AccentChoice::Custom(Rgb([0x00, 0xAB, 0x0F])),
-    ]
-    .into_iter()
-    .chain(AccentPreset::ALL.map(AccentChoice::Preset));
     let file = TempFile::new("look");
-    for accent in accents {
-        for mode in ModeChoice::ALL {
-            let config = Config {
-                appearance: Appearance {
-                    mode,
-                    accent,
-                    sidebar: SidebarState::Collapsed,
-                },
-                ..Config::default()
-            };
-            config::save(&file.0, &config).unwrap();
-            assert_eq!(config::load(&file.0).unwrap(), config);
-        }
+    for mode in ModeChoice::ALL {
+        let config = Config {
+            appearance: Appearance {
+                mode,
+                sidebar: SidebarState::Collapsed,
+            },
+            ..Config::default()
+        };
+        config::save(&file.0, &config).unwrap();
+        assert_eq!(config::load(&file.0).unwrap(), config);
     }
 }
 
 #[test]
-fn colors_parse_and_print() {
-    let parse = |text: &str| text.parse::<Rgb>();
-    assert_eq!(parse(" #7a4fc0").unwrap().to_string(), "#7A4FC0");
-    assert_eq!(parse("7A4FC0"), parse("#7a4fc0"));
-    for bad in ["", "#", "#fff", "+12345", "#7A4FC0F", "#7A4FCG", "#éééé"] {
-        assert!(parse(bad).is_err(), "{bad:?}");
+fn accent_colors_from_older_versions_are_ignored() {
+    for accent in ["system", "purple", "#7A4FC0"] {
+        let text = format!("[appearance]\nmode = \"dark\"\naccent = \"{accent}\"\n");
+        let file = TempFile::with(&format!("accent-{}", accent.len()), &text);
+        let config = config::load(&file.0).unwrap();
+        assert_eq!(config.appearance.mode, ModeChoice::Dark);
+        config::save(&file.0, &config).unwrap();
+        assert!(!fs::read_to_string(&file.0).unwrap().contains("accent"));
     }
 }
 

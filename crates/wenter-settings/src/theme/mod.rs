@@ -3,21 +3,22 @@
 mod accent;
 mod palette;
 mod system;
+mod type_scale;
 mod watch;
 mod window_frame;
 
-use gpui_kit::component::{ActiveTheme, Theme, ThemeMode, group_box::GroupBoxVariant};
+use gpui_kit::component::{ActiveTheme, Theme, ThemeMode};
 use gpui_kit::*;
-
-use wenter_core::config::{AccentChoice, ModeChoice, Rgb};
+use wenter_core::config::ModeChoice;
 
 use crate::store::Store;
-use accent::Accent;
-pub use accent::{to_hsla, to_rgb};
-use palette::Palette;
+pub use accent::Accent;
+pub use palette::Palette;
 use system::SystemLook;
+pub use type_scale::{TypeScale, scaled};
 
 const FONT: &str = "Segoe UI Variable Text";
+/// What sizes in rems are based on. Most text is smaller than this.
 const FONT_SIZE: Pixels = px(16.);
 
 /// Everything the theme is made from.
@@ -25,11 +26,13 @@ const FONT_SIZE: Pixels = px(16.);
 struct Look {
     system: SystemLook,
     mode: ModeChoice,
-    accent: AccentChoice,
 }
 
-/// What the current theme was made from.
-struct AppliedLook(Look);
+/// What the current theme was made from, and its colors.
+struct AppliedLook {
+    look: Look,
+    palette: Palette,
+}
 
 impl Global for AppliedLook {}
 
@@ -39,12 +42,8 @@ impl Look {
     }
 
     fn with(system: SystemLook, cx: &App) -> Self {
-        let wanted = Store::look(cx);
-        Self {
-            system,
-            mode: wanted.mode,
-            accent: wanted.accent,
-        }
+        let mode = Store::config(cx).appearance.mode;
+        Self { system, mode }
     }
 
     /// A contrast theme wins over what the user chose here.
@@ -62,12 +61,7 @@ impl Look {
             ModeChoice::Light => ThemeMode::Light,
             ModeChoice::Dark => ThemeMode::Dark,
         };
-        let accent = match self.accent {
-            AccentChoice::System => self.system.accent,
-            AccentChoice::Preset(preset) => Accent::readable(preset.color()),
-            AccentChoice::Custom(color) => Accent::readable(color),
-        };
-        (mode, Palette::new(mode.is_dark(), accent))
+        (mode, Palette::new(mode.is_dark(), self.system.accent))
     }
 }
 
@@ -80,18 +74,18 @@ pub fn install(cx: &mut App) {
 /// Takes over what changed in Windows, if anything did.
 pub fn reload(cx: &mut App) {
     let look = Look::load(cx);
-    if cx.try_global::<AppliedLook>().map(|applied| &applied.0) != Some(&look) {
+    if cx.try_global::<AppliedLook>().map(|applied| &applied.look) != Some(&look) {
         apply(look, cx);
     }
 }
 
-/// Applies the user's choices again if they changed.
+/// Applies the user's choice again if it changed.
 pub fn refresh(cx: &mut App) {
     let Some(applied) = cx.try_global::<AppliedLook>() else {
         return;
     };
-    let look = Look::with(applied.0.system.clone(), cx);
-    if applied.0 != look {
+    let look = Look::with(applied.look.system.clone(), cx);
+    if applied.look != look {
         apply(look, cx);
     }
 }
@@ -112,15 +106,20 @@ fn apply(look: Look, cx: &mut App) {
         theme.radius = px(4.);
         theme.radius_lg = px(8.);
         theme.shadow = false;
-        palette.apply(&mut theme.colors);
+        palette.apply(theme);
     });
+    palette.clear_window(Theme::global_mut(cx));
+    Theme::sync_base(cx);
     cx.set_reduce_motion(!look.system.animations);
-    cx.set_global(AppliedLook(look));
+    cx.set_global(AppliedLook { look, palette });
 
     // A window that is being updated right now can't be reached until later.
     cx.defer(|cx| {
         for window in cx.windows() {
-            let _ = window.update(cx, |_, window, cx| apply_to_window(window, cx));
+            let _ = window.update(cx, |_, window, cx| {
+                apply_to_window(window, cx);
+                window.refresh();
+            });
         }
     });
 }
@@ -129,29 +128,6 @@ fn apply(look: Look, cx: &mut App) {
 pub fn apply_to_window(window: &mut Window, cx: &App) {
     window_frame::set_dark(window, cx.theme().is_dark());
     window.set_background_appearance(window_background(cx));
-}
-
-/// The accent shade that `color` gives in the current mode.
-pub fn accent_shade(color: Rgb, cx: &App) -> Hsla {
-    Accent::readable(color).shade(cx.theme().is_dark()).into()
-}
-
-/// The accent shade that Windows' own color gives in the current mode.
-pub fn system_accent(cx: &App) -> Hsla {
-    cx.try_global::<AppliedLook>()
-        .map_or_else(Accent::default, |look| look.0.system.accent)
-        .shade(cx.theme().is_dark())
-        .into()
-}
-
-/// The background and icon of the Close button under the pointer.
-pub fn close_button_hover(cx: &App) -> (Hsla, Hsla) {
-    if is_contrast(cx) {
-        (cx.theme().primary, cx.theme().primary_foreground)
-    } else {
-        // The same red as in every Windows app.
-        (rgb(0xC42B1C).into(), white())
-    }
 }
 
 /// Mica, unless a contrast theme asks for solid colors.
@@ -163,40 +139,46 @@ pub fn window_background(cx: &App) -> WindowBackgroundAppearance {
     }
 }
 
-/// Groups need an outline in a contrast theme, where fills all look the same.
-pub fn group_variant(cx: &App) -> GroupBoxVariant {
+/// Windows' accent color as it looks in light and in dark mode.
+pub fn accents(cx: &App) -> Accent {
+    cx.try_global::<AppliedLook>()
+        .map_or_else(Accent::default, |applied| applied.look.system.accent)
+}
+
+/// Colors that GPUI Kit's theme has no place for.
+pub fn palette(cx: &App) -> Palette {
+    cx.try_global::<AppliedLook>().map_or_else(
+        || Palette::new(cx.theme().is_dark(), Default::default()),
+        |applied| applied.palette,
+    )
+}
+
+/// The background and symbol of the Close button, under the pointer.
+pub fn close_button_hover(cx: &App) -> (Hsla, Hsla) {
     if is_contrast(cx) {
-        GroupBoxVariant::Outline
+        (cx.theme().primary, cx.theme().primary_foreground)
     } else {
-        GroupBoxVariant::Fill
+        // The same red as in every Windows app.
+        (rgb(0xC42B1C).into(), white())
     }
 }
 
 /// Whether a Windows contrast theme decides the colors.
 pub fn is_contrast(cx: &App) -> bool {
     cx.try_global::<AppliedLook>()
-        .is_some_and(|look| look.0.system.contrast.is_some())
+        .is_some_and(|applied| applied.look.system.contrast.is_some())
 }
 
 /// How much larger than normal the user wants text, starting from 1.
 pub fn text_scale(cx: &App) -> f32 {
-    Theme::global(cx).font_size / FONT_SIZE
-}
-
-/// The accent on display, as a color to start editing from.
-pub fn current_accent(cx: &App) -> Hsla {
-    match Store::look(cx).accent {
-        AccentChoice::System => system_accent(cx),
-        AccentChoice::Preset(preset) => to_hsla(preset.color()),
-        AccentChoice::Custom(color) => to_hsla(color),
-    }
+    cx.theme().font_size / FONT_SIZE
 }
 
 #[cfg(test)]
 mod tests {
     use gpui_kit::component::{Theme, ThemeMode};
     use gpui_kit::{TestAppContext, rgb};
-    use wenter_core::config::{AccentChoice, ModeChoice, Rgb};
+    use wenter_core::config::ModeChoice;
 
     use super::{
         Look,
@@ -213,7 +195,6 @@ mod tests {
                 animations: true,
             },
             mode,
-            accent: AccentChoice::Custom(Rgb([0x7A, 0x4F, 0xC0])),
         }
     }
 
@@ -244,9 +225,9 @@ mod tests {
             let look = look(ModeChoice::Dark, Some(colors));
             let (mode, palette) = look.mode_and_palette(cx);
             assert_eq!(mode, ThemeMode::Light);
-            let mut applied = Theme::default().colors;
+            let mut applied = Theme::default();
             palette.apply(&mut applied);
-            assert_eq!(applied.primary, colors.highlight.into());
+            assert_eq!(applied.colors.primary, colors.highlight.into());
         });
     }
 }

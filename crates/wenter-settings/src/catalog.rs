@@ -1,17 +1,25 @@
 //! Names and icons of apps. Windows takes a while to find them, so they arrive
 //! in the background and the file name stands in until then.
 
-use std::{collections::HashMap, sync::Arc, thread};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+    thread,
+};
 
-use gpui_kit::{prelude::*, *};
+use async_channel::{SendError, Sender};
+use gpui_kit::{Context, RenderImage, SharedString, Task};
 use image::{Frame, RgbaImage};
-use wenter_core::config::{AppLocation, AppName, Config};
+use wenter_core::config::{AppLocation, AppName};
 use wenter_windows::{AppIcon, AppInfo, AppLookup, OpenApp, open_apps};
+
+use crate::store::Store;
 
 #[derive(Default)]
 pub struct Catalog {
     entries: HashMap<String, Entry>,
-    _tasks: Vec<Task<()>>,
+    open: Vec<OpenApp>,
+    search: Option<Task<()>>,
 }
 
 /// What is known about an app so far.
@@ -21,57 +29,55 @@ pub struct Entry {
     pub icon: Option<Arc<RenderImage>>,
 }
 
-impl Catalog {
-    /// Finds out about every app in the settings and every open one.
-    pub fn load_all(config: &Config, cx: &mut Context<Self>) -> Self {
-        let listed: Vec<_> = config
-            .apps
-            .iter()
-            .map(|rule| (rule.name.clone(), rule.location.clone()))
-            .collect();
-        let mut catalog = Self::default();
-        catalog.load(move || with_open_apps(listed, open_apps()), cx);
-        catalog
-    }
+/// What the search tells as it goes.
+enum Found {
+    Open(Vec<OpenApp>),
+    Info(AppName, AppInfo),
+}
 
-    /// Finds out about an app that was opened later.
-    pub fn load_one(&mut self, app: &OpenApp, cx: &mut Context<Self>) {
-        if !self.entries.contains_key(&key(&app.name)) {
-            let app = (app.name.clone(), app.location.clone());
-            self.load(move || vec![app], cx);
-        }
+impl Catalog {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        let mut catalog = Self::default();
+        catalog.refresh(cx);
+        catalog
     }
 
     pub fn get(&self, app: &AppName) -> Entry {
         self.entries.get(&key(app)).cloned().unwrap_or_default()
     }
 
-    fn load(
-        &mut self,
-        apps: impl FnOnce() -> Vec<(AppName, Option<AppLocation>)> + Send + 'static,
-        cx: &mut Context<Self>,
-    ) {
+    /// Those that were open when the window last came to the front.
+    pub fn open_apps(&self) -> &[OpenApp] {
+        &self.open
+    }
+
+    /// Looks for open apps again, and finds out about those in the settings and
+    /// the open ones.
+    pub fn refresh(&mut self, cx: &mut Context<Self>) {
         // Tests must not depend on what this PC has.
         if cfg!(test) {
             return;
         }
+        let listed: Vec<_> = Store::config(cx)
+            .apps
+            .iter()
+            .map(|rule| (rule.name.clone(), rule.location.clone()))
+            .collect();
+        let known: HashSet<String> = self.entries.keys().cloned().collect();
         let (send, found) = async_channel::unbounded();
         thread::spawn(move || {
-            let Ok(lookup) = AppLookup::new() else {
-                return;
-            };
-            for (name, location) in apps() {
-                if let Some(info) = location.and_then(|location| lookup.get(&location))
-                    && send.send_blocking((name, info)).is_err()
-                {
-                    return;
-                }
-            }
+            // Fails once nobody listens, because a newer search has begun.
+            let _ = search(listed, &known, &send);
         });
-        self._tasks.push(cx.spawn(async move |this, cx| {
-            while let Ok((name, info)) = found.recv().await {
+        self.search = Some(cx.spawn(async move |this, cx| {
+            while let Ok(found) = found.recv().await {
                 let added = this.update(cx, |this, cx| {
-                    this.entries.insert(key(&name), info.into());
+                    match found {
+                        Found::Open(open) => this.open = open,
+                        Found::Info(name, info) => {
+                            this.entries.insert(key(&name), info.into());
+                        }
+                    }
                     cx.notify();
                 });
                 if added.is_err() {
@@ -80,6 +86,26 @@ impl Catalog {
             }
         }));
     }
+}
+
+fn search(
+    listed: Vec<(AppName, Option<AppLocation>)>,
+    known: &HashSet<String>,
+    send: &Sender<Found>,
+) -> Result<(), SendError<Found>> {
+    let open = open_apps();
+    send.send_blocking(Found::Open(open.clone()))?;
+    let Ok(lookup) = AppLookup::new() else {
+        return Ok(());
+    };
+    for (name, location) in with_open_apps(listed, open) {
+        if !known.contains(&key(&name))
+            && let Some(info) = location.and_then(|location| lookup.get(&location))
+        {
+            send.send_blocking(Found::Info(name, info))?;
+        }
+    }
+    Ok(())
 }
 
 impl From<AppInfo> for Entry {

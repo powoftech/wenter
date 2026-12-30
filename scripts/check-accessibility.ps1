@@ -14,13 +14,13 @@ $failures = 0
 function Show-Tree($element, [int]$depth) {
     $info = $element.Current
     $kind = $info.ControlType.ProgrammaticName -replace '^ControlType\.', ''
-    # GPUI Kit gives neither the page list nor the frame of a popover a name. The groups
-    # around the list and inside the popover have one.
-    $named = $info.Name -or -not $info.IsKeyboardFocusable -or $kind -in 'Tree', 'Window'
+    # GPUI Kit gives the frame of a popover no name.
+    $named = $info.Name -or -not $info.IsKeyboardFocusable -or $kind -eq 'Window'
     if ($kind -eq 'Button' -and $info.IsEnabled) {
         $pattern = $null
         $named = $named -and (
             $element.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$pattern) -or
+            $element.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$pattern) -or
             $element.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$pattern))
     }
     if (-not $named) { $script:failures++ }
@@ -51,8 +51,8 @@ try {
     [void]$walker.GetFirstChild($window)
     Start-Sleep -Seconds 1
     $type = [Windows.Automation.AutomationElement]::ControlTypeProperty
-    $isPage = New-Object Windows.Automation.PropertyCondition $type, ([Windows.Automation.ControlType]::TreeItem)
-    foreach ($page in 0..5) {
+    $isPage = New-Object Windows.Automation.PropertyCondition $type, ([Windows.Automation.ControlType]::TabItem)
+    foreach ($page in 0..4) {
         $item = $window.FindAll('Descendants', $isPage)[$page]
         $item.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
         Start-Sleep -Milliseconds 700
@@ -70,23 +70,13 @@ try {
             '--- settings of an app'
             $isButton = New-Object Windows.Automation.PropertyCondition $type, ([Windows.Automation.ControlType]::Button)
             $buttons = $window.FindAll('Descendants', $isButton)
-            $buttons[$buttons.Count - 1].GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+            $buttons[$buttons.Count - 1].GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
             Start-Sleep -Milliseconds 700
             Show-Tree $window 0
             $isEdit = New-Object Windows.Automation.PropertyCondition $type, ([Windows.Automation.ControlType]::Edit)
             if ($window.FindAll('Descendants', $isEdit).Count -ne 2) { throw 'The size of the app did not open.' }
         }
         if ($page -eq 4) {
-            '--- custom color'
-            $isButton = New-Object Windows.Automation.PropertyCondition $type, ([Windows.Automation.ControlType]::Button)
-            $buttons = $window.FindAll('Descendants', $isButton)
-            $buttons[$buttons.Count - 1].GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-            Start-Sleep -Milliseconds 700
-            $isSlider = New-Object Windows.Automation.PropertyCondition $type, ([Windows.Automation.ControlType]::Slider)
-            if ($window.FindAll('Descendants', $isSlider).Count -ne 3) { throw 'The color sliders did not open.' }
-            Show-Tree $window 0
-        }
-        if ($page -eq 5) {
             '--- restore defaults'
             $isButton = New-Object Windows.Automation.PropertyCondition $type, ([Windows.Automation.ControlType]::Button)
             $buttons = $window.FindAll('Descendants', $isButton)

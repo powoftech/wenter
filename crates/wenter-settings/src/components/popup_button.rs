@@ -5,7 +5,7 @@ use gpui_kit::*;
 /// The button of a menu or popover, which a screen reader can press too.
 ///
 /// GPUI Kit opens those by mouse and keyboard only.
-pub fn popup_button(id: &'static str, focus: &FocusHandle) -> Button {
+pub fn popup_button(id: impl Into<ElementId>, focus: &FocusHandle) -> Button {
     let button_focus = focus.clone();
     Button::new(id)
         .track_focus(focus)
@@ -19,7 +19,7 @@ pub fn popup_button(id: &'static str, focus: &FocusHandle) -> Button {
 }
 
 /// Focus for a control that keeps no state of its own.
-pub fn keyed_focus(id: &'static str, window: &mut Window, cx: &mut App) -> FocusHandle {
+pub fn keyed_focus(id: impl Into<ElementId>, window: &mut Window, cx: &mut App) -> FocusHandle {
     window
         .use_keyed_state(id, cx, |_, cx| cx.focus_handle())
         .read(cx)
