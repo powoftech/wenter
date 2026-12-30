@@ -1,4 +1,5 @@
-# Opens the release settings window a few times and reports open time and memory.
+# Opens the release settings window a few times and reports open time, memory and
+# the CPU time it takes while nothing happens.
 # Uses a temporary settings folder.
 param([int]$Runs = 3, [string]$Exe = "$PSScriptRoot\..\target\release\wenter.exe")
 $ErrorActionPreference = 'Stop'
@@ -19,11 +20,15 @@ try {
             }
             if ($process.HasExited) { throw "Exited early with code $($process.ExitCode)" }
             $shown = $clock.ElapsedMilliseconds
-            Start-Sleep -Seconds 5
+            Start-Sleep -Seconds 4
             $process.Refresh()
+            $before = $process.TotalProcessorTime
+            Start-Sleep -Seconds 6
+            $process.Refresh()
+            $idle = ($process.TotalProcessorTime - $before).TotalMilliseconds / 6
             $privateWs = (Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "IDProcess=$($process.Id)").WorkingSetPrivate
-            "run {0}: window {1} ms, private working set {2:N1} MB, working set {3:N1} MB, commit {4:N1} MB" -f `
-                $run, $shown, ($privateWs / 1MB), ($process.WorkingSet64 / 1MB), ($process.PrivateMemorySize64 / 1MB)
+            "run {0}: window {1} ms, private working set {2:N1} MB, working set {3:N1} MB, commit {4:N1} MB, at rest {5:N2} ms CPU per second" -f `
+                $run, $shown, ($privateWs / 1MB), ($process.WorkingSet64 / 1MB), ($process.PrivateMemorySize64 / 1MB), $idle
         } finally {
             if (-not $process.HasExited) { $process.Kill(); [void]$process.WaitForExit(5000) }
         }
