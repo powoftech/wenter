@@ -1,6 +1,33 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <defs><linearGradient id="blue" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2B7DE0"/><stop offset="1" stop-color="#0B4FA8"/></linearGradient></defs>
-  <rect x="3" y="3" width="58" height="58" rx="13" fill="url(#blue)"/>
-  <path d="M13 23v-5a5 5 0 0 1 5-5h5M41 13h5a5 5 0 0 1 5 5v5M51 41v5a5 5 0 0 1-5 5h-5M23 51h-5a5 5 0 0 1-5-5v-5" fill="none" stroke="#9FD0FF" stroke-width="4" stroke-linecap="round"/>
-  <rect x="21" y="23" width="22" height="18" rx="3.5" fill="#fff"/>
+  <defs>
+    <linearGradient id="mint" gradientUnits="userSpaceOnUse" x1="5" y1="5" x2="35" y2="35"><stop offset="0" stop-color="#D2FBDD"/><stop offset=".5" stop-color="#94F0C2"/><stop offset="1" stop-color="#36D6AE"/></linearGradient>
+    <linearGradient id="aqua" gradientUnits="userSpaceOnUse" x1="59" y1="5" x2="31" y2="35"><stop offset="0" stop-color="#56E3EA"/><stop offset="1" stop-color="#08A0A6"/></linearGradient>
+    <linearGradient id="sea" gradientUnits="userSpaceOnUse" x1="60" y1="60" x2="30" y2="30"><stop offset="0" stop-color="#079A9E"/><stop offset=".5" stop-color="#07698C"/><stop offset="1" stop-color="#043C5C"/></linearGradient>
+    <linearGradient id="teal" gradientUnits="userSpaceOnUse" x1="5" y1="60" x2="33" y2="29"><stop offset="0" stop-color="#33D9AE"/><stop offset=".55" stop-color="#07A3A2"/><stop offset="1" stop-color="#077490"/></linearGradient>
+    <linearGradient id="white" gradientUnits="userSpaceOnUse" x1="22" y1="22" x2="42" y2="42"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#E2FAF0"/></linearGradient>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2"/></filter>
+    <rect id="one" x="3" y="3" width="33" height="33" rx="14.5"/>
+    <rect id="two" x="28" y="3" width="33" height="33" rx="14.5"/>
+    <rect id="three" x="28" y="28" width="33" height="33" rx="14.5"/>
+    <rect id="four" x="3" y="28" width="33" height="33" rx="14.5"/>
+    <rect id="window" x="21.5" y="21.5" width="21" height="21" rx="7"/>
+    <clipPath id="in-one"><use href="#one"/></clipPath>
+    <clipPath id="in-two"><use href="#two"/></clipPath>
+    <clipPath id="in-three"><use href="#three"/></clipPath>
+    <clipPath id="in-four"><use href="#four"/></clipPath>
+    <clipPath id="in-any"><use href="#one"/><use href="#two"/><use href="#three"/><use href="#four"/></clipPath>
+    <clipPath id="lower-left"><rect y="22" width="32" height="42"/></clipPath>
+  </defs>
+  <!-- Each pane lies on the one before it, and the first on the last. -->
+  <use href="#one" fill="url(#mint)"/>
+  <g clip-path="url(#in-one)"><use href="#two" fill="#04506E" opacity=".5" filter="url(#soft)"/></g>
+  <use href="#two" fill="url(#aqua)"/>
+  <g clip-path="url(#in-two)"><use href="#three" fill="#04344F" opacity=".6" filter="url(#soft)"/></g>
+  <use href="#three" fill="url(#sea)"/>
+  <g clip-path="url(#in-three)"><use href="#four" fill="#04344F" opacity=".6" filter="url(#soft)"/></g>
+  <use href="#four" fill="url(#teal)"/>
+  <g clip-path="url(#in-four)"><use href="#one" fill="#04344F" opacity=".6" filter="url(#soft)"/></g>
+  <g clip-path="url(#lower-left)"><use href="#one" fill="url(#mint)"/></g>
+  <g clip-path="url(#in-any)"><use href="#window" y="1" fill="#04344F" opacity=".6" filter="url(#soft)"/></g>
+  <use href="#window" fill="url(#white)"/>
 </svg>

@@ -1,2 +1,3 @@
-pub mod hotkey;
-pub mod raw_keyboard;
+pub mod hotkeys;
+pub mod raw_input;
+pub mod window_events;

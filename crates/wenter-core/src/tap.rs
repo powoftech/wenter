@@ -11,7 +11,8 @@ const MAX_HOLD_MS: u64 = 400;
 pub enum KeyEvent {
     TargetDown,
     TargetUp,
-    /// Any other key went down, including the same modifier on the other side.
+    /// Any other key went down, including the same modifier on the other side,
+    /// or a mouse button.
     OtherDown,
 }
 
@@ -55,6 +56,11 @@ impl TapDetector {
             }
             KeyEvent::TargetUp => self.finish_press(now_ms),
         }
+    }
+
+    /// A press that may still become a tap. A mouse click would end it.
+    pub fn is_pressing(&self) -> bool {
+        self.held_since.is_some() && !self.interrupted
     }
 
     fn finish_press(&mut self, now_ms: u64) -> bool {

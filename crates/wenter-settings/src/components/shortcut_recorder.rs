@@ -1,25 +1,47 @@
-use gpui_kit::component::{
-    ActiveTheme, Disableable, Selectable, button::Button, live_region::LiveRegion, v_flex,
-};
+use gpui_kit::component::{Disableable, Selectable, button::Button};
 use gpui_kit::{prelude::*, *};
-use wenter_core::shortcut::{Modifiers, Shortcut, ShortcutError};
+use wenter_core::{
+    config::Action,
+    shortcut::{Modifiers, Shortcut, ShortcutError},
+    text::TriggersText,
+};
 
-use crate::store::Store;
+use super::{key_caps::key_caps, press::Press};
+use crate::{store::Store, theme::scaled};
 
-/// Shows the shortcut. Click it, then press the new one. Escape cancels, and
-/// Tab moves on as usual.
+/// Shows the shortcut of an action. Click it, then press the new one. Escape
+/// cancels, and Tab moves on as usual. Whoever shows this also shows its
+/// [`problem`](Self::problem).
 pub struct ShortcutRecorder {
+    action: Action,
     /// The button's focus, so recording never leaves the user somewhere else.
     focus: FocusHandle,
     recording: bool,
-    error: Option<ShortcutError>,
+    error: Option<Refusal>,
     _on_blur: Subscription,
 }
 
+/// Why keys can't be used.
+enum Refusal {
+    Unusable(ShortcutError),
+    /// Another action has them.
+    Shared(Action),
+}
+
+impl Refusal {
+    fn text(&self, text: &TriggersText) -> String {
+        match self {
+            Self::Unusable(error) => (text.shortcut_error)(error),
+            Self::Shared(other) => (text.shortcut_shared)(*other),
+        }
+    }
+}
+
 impl ShortcutRecorder {
-    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(action: Action, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
         Self {
+            action,
             _on_blur: cx.on_blur(&focus, window, |this, _, cx| this.stop(cx)),
             focus,
             recording: false,
@@ -62,15 +84,38 @@ impl ShortcutRecorder {
             _ => {}
         }
         match to_shortcut(keystroke) {
-            Ok(shortcut) => {
-                Store::edit(cx, |config| config.shortcut.keys = shortcut);
-                self.stop(cx);
-            }
-            Err(error) => {
-                self.error = Some(error);
-                cx.notify();
-            }
+            Ok(shortcut) => self.choose(shortcut, cx),
+            Err(error) => self.refuse(Refusal::Unusable(error), cx),
         }
+    }
+
+    fn choose(&mut self, shortcut: Shortcut, cx: &mut Context<Self>) {
+        let mut wanted = Store::config(cx).clone();
+        wanted.trigger_mut(self.action).keys = shortcut;
+        if let Some(other) = wanted.shares_keys_with(self.action) {
+            return self.refuse(Refusal::Shared(other), cx);
+        }
+        Store::edit(cx, |config| {
+            config.trigger_mut(self.action).keys = shortcut;
+        });
+        self.stop(cx);
+    }
+
+    fn refuse(&mut self, refusal: Refusal, cx: &mut Context<Self>) {
+        self.error = Some(refusal);
+        cx.notify();
+    }
+
+    /// The file, or turning another action on, can still make two share keys.
+    pub fn problem(&self, cx: &App) -> Option<String> {
+        let (config, text) = (Store::config(cx), &Store::text(cx).triggers);
+        let shared = || {
+            let enabled = config.trigger(self.action).enabled && !self.recording;
+            let other = config.shares_keys_with(self.action).filter(|_| enabled);
+            other.map(|other| Refusal::Shared(other).text(text))
+        };
+        let refused = self.error.as_ref().map(|error| error.text(text));
+        refused.or_else(shared)
     }
 }
 
@@ -88,36 +133,31 @@ fn to_shortcut(keystroke: &Keystroke) -> Result<Shortcut, ShortcutError> {
 impl Render for ShortcutRecorder {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let text = &Store::text(cx).triggers;
-        let shortcut = &Store::config(cx).shortcut;
-        let (label, name) = if self.recording {
-            (text.recording.to_owned(), text.recording.to_owned())
+        let shortcut = Store::config(cx).trigger(self.action);
+        let keys = shortcut.keys;
+        let name = if self.recording {
+            text.recording.to_owned()
         } else {
-            let keys = shortcut.keys;
-            (keys.to_string(), (text.shortcut_button)(keys))
+            format!("{}, {keys}", (text.action)(self.action))
         };
-        v_flex()
-            .items_end()
-            .gap_1()
+        div()
             .capture_key_down(
                 cx.listener(|this, event, window, cx| this.on_key_down(event, window, cx)),
             )
             .child(
-                Button::new("record-shortcut")
+                Button::new(("record-shortcut", self.action as usize))
                     .track_focus(&self.focus)
-                    .label(label)
+                    .map(|this| match self.recording {
+                        true => this.label(text.recording),
+                        false => this.child(key_caps(keys, cx)),
+                    })
+                    // Keys have edges of their own, close to those of the button.
+                    .px(scaled(5.))
                     .accessibility_label(name)
                     .selected(self.recording)
                     .disabled(!shortcut.enabled)
-                    .on_click(cx.listener(|this, _, window, cx| this.start(window, cx))),
+                    .on_press(cx.listener(|this, _, window, cx| this.start(window, cx))),
             )
-            .when_some(self.error.as_ref(), |this, error| {
-                this.child(
-                    LiveRegion::new("shortcut-error", (text.shortcut_error)(error))
-                        .assertive()
-                        .text_sm()
-                        .text_color(cx.theme().danger),
-                )
-            })
     }
 }
 

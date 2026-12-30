@@ -9,7 +9,6 @@ publish.workspace = true
 [dependencies]
 wenter-agent.workspace = true
 wenter-process.workspace = true
-wenter-settings.workspace = true
 
 [build-dependencies]
-embed-resource.workspace = true
+wenter-resources.workspace = true

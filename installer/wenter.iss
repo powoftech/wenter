@@ -3,6 +3,7 @@
 
 #define Name "Wenter"
 #define Program "wenter.exe"
+#define Settings "wenter-settings.exe"
 #define Url "https://github.com/powoftech/wenter"
 
 [Setup]
@@ -49,6 +50,7 @@ vi.OldHelper=Window Centering Helper đang chạy. Hai ứng dụng dùng chung 
 [Files]
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Files}\THIRD-PARTY-LICENSES.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Files}\{#Settings}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Files}\{#Program}"; DestDir: "{app}"; Flags: ignoreversion; AfterInstall: RegisterTask
 
 [Icons]

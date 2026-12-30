@@ -1,33 +1,44 @@
-use gpui_kit::component::input::InputState;
+use gpui_kit::component::{h_flex, input::InputState};
 use gpui_kit::{prelude::*, *};
 use wenter_core::{
-    config::{PRESSES, TIMEOUT_MS, TapKey},
+    config::{Action, PRESSES, TIMEOUT_MS, TapKey},
     text::TriggersText,
 };
 
-use super::{choice, switch};
+use super::{choice, toggle};
 use crate::{
     components::{
+        card::Card,
+        expander::{Expander, flip},
+        icons::Icon,
         number_field::NumberField,
-        page::{Group, Page},
+        page::{Page, Section},
         setting_row::SettingRow,
         shortcut_recorder::ShortcutRecorder,
     },
-    store::Store,
+    store::{Replaced, Store},
 };
 
 const TIME_LIMIT_STEP: u32 = 50;
 
-/// The controls on this page that keep their own state.
+/// What centers a window.
 pub struct TriggersPage {
-    recorder: Entity<ShortcutRecorder>,
-    taps: Entity<InputState>,
-    time_limit: Entity<InputState>,
+    controls: Controls,
+    taps_open: bool,
     _subscriptions: [Subscription; 2],
 }
 
-impl TriggersPage {
-    pub fn new(window: &mut Window, cx: &mut App) -> Self {
+/// Those that keep what was typed into them. Made again when the settings are
+/// replaced.
+struct Controls {
+    recorders: [Entity<ShortcutRecorder>; Action::ALL.len()],
+    taps: Entity<InputState>,
+    time_limit: Entity<InputState>,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl Controls {
+    fn new(window: &mut Window, cx: &mut Context<TriggersPage>) -> Self {
         let tap = Store::config(cx).tap.clone();
         let (taps, on_taps) = NumberField::state(
             tap.presses.into(),
@@ -45,63 +56,105 @@ impl TriggersPage {
             window,
             cx,
         );
+        let recorders =
+            Action::ALL.map(|action| cx.new(|cx| ShortcutRecorder::new(action, window, cx)));
+        // This page shows what is wrong with their keys.
+        let mut subscriptions = vec![on_taps, on_time_limit];
+        subscriptions.extend(
+            recorders
+                .iter()
+                .map(|recorder| cx.observe(recorder, |_, _, cx| cx.notify())),
+        );
         Self {
-            recorder: cx.new(|cx| ShortcutRecorder::new(window, cx)),
+            recorders,
             taps,
             time_limit,
-            _subscriptions: [on_taps, on_time_limit],
+            _subscriptions: subscriptions,
+        }
+    }
+}
+
+impl TriggersPage {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let store = Store::global(cx);
+        Self {
+            controls: Controls::new(window, cx),
+            taps_open: true,
+            _subscriptions: [
+                cx.observe(&store, |_, _, cx| cx.notify()),
+                cx.subscribe_in(&store, window, |this, _, _: &Replaced, window, cx| {
+                    this.controls = Controls::new(window, cx);
+                    cx.notify();
+                }),
+            ],
         }
     }
 
-    pub fn render(&self, text: &'static TriggersText, cx: &App) -> Page {
-        Page::new(text.title)
-            .group(self.key_taps(text, cx))
-            .group(self.shortcut(text, cx))
-    }
-
-    fn key_taps(&self, text: &'static TriggersText, cx: &App) -> Group {
+    fn key_taps(&self, text: &'static TriggersText, cx: &Context<Self>) -> impl IntoElement {
         let disabled = !Store::config(cx).tap.enabled;
-        Group::new()
-            .row(switch(
-                text.key_taps,
-                Some(text.key_taps_detail),
-                |config| config.tap.enabled,
-                |config, on| config.tap.enabled = on,
-                cx,
-            ))
-            .row(choice(
-                text.key,
-                TapKey::ALL.map(|key| (key, (text.key_name)(key))).to_vec(),
-                disabled,
-                |config| config.tap.key,
-                |config, key| config.tap.key = key,
-                cx,
-            ))
-            .row(SettingRow::new(
-                text.taps,
-                None,
-                NumberField::new(&self.taps, text.taps).disabled(disabled),
-            ))
-            .row(SettingRow::new(
-                text.time_limit,
-                Some(text.time_limit_detail),
-                NumberField::new(&self.time_limit, text.time_limit).disabled(disabled),
-            ))
+        let on = toggle(
+            text.key_taps,
+            |config| config.tap.enabled,
+            |config, on| config.tap.enabled = on,
+            cx,
+        );
+        let key = choice(
+            text.key,
+            TapKey::ALL.map(|key| (key, (text.key_name)(key))).to_vec(),
+            |config| config.tap.key,
+            |config, key| config.tap.key = key,
+            cx,
+        );
+        let number = |state, name| NumberField::new(state, name).disabled(disabled);
+        let header = SettingRow::new("header", text.key_taps)
+            .icon(Icon::Tap)
+            .detail(text.key_taps_detail)
+            .control(on);
+        let flip = flip(|this: &mut Self| &mut this.taps_open, cx);
+        Expander::new("key-taps", header, self.taps_open, flip)
+            .child(SettingRow::new("key", text.key).control(key.disabled(disabled)))
+            .child(
+                SettingRow::new("taps", text.taps).control(number(&self.controls.taps, text.taps)),
+            )
+            .child(
+                SettingRow::new("time-limit", text.time_limit)
+                    .detail(text.time_limit_detail)
+                    .control(number(&self.controls.time_limit, text.time_limit)),
+            )
     }
 
-    fn shortcut(&self, text: &'static TriggersText, cx: &App) -> Group {
-        Group::new()
-            .row(switch(
-                text.shortcut,
-                None,
-                |config| config.shortcut.enabled,
-                |config, on| config.shortcut.enabled = on,
-                cx,
-            ))
-            .row(SettingRow::new(
-                text.shortcut_keys,
-                Some(text.shortcut_keys_detail),
-                self.recorder.clone(),
-            ))
+    fn shortcut(&self, action: Action, text: &'static TriggersText, cx: &App) -> Card {
+        let recorder = &self.controls.recorders[action as usize];
+        let title = (text.action)(action);
+        let on = toggle(
+            title,
+            move |config| config.trigger(action).enabled,
+            move |config, on| config.trigger_mut(action).enabled = on,
+            cx,
+        );
+        let icon = match action {
+            Action::Center => Icon::Center,
+            Action::Undo => Icon::Undo,
+            Action::NextMonitor => Icon::NextMonitor,
+        };
+        Card(
+            SettingRow::new(("shortcut", action as usize), title)
+                .icon(icon)
+                .detail((text.action_detail)(action))
+                .error(recorder.read(cx).problem(cx))
+                .control(h_flex().gap_4().child(recorder.clone()).child(on)),
+        )
+    }
+}
+
+impl Render for TriggersPage {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let text = &Store::text(cx).triggers;
+        Page::new(text.title)
+            .child(Section::new().child(self.key_taps(text, cx)))
+            .child(
+                Section::titled(text.shortcuts, Some(text.shortcuts_detail))
+                    .children(Action::ALL.map(|action| self.shortcut(action, text, cx))),
+            )
     }
 }

@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 wenter-core.workspace = true
 wenter-process.workspace = true
+wenter-windows.workspace = true
 windows-registry.workspace = true
 
 [dependencies.windows]

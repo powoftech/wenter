@@ -1,5 +1,6 @@
 mod account;
 pub mod menu;
+pub mod size_label;
 pub mod startup_task;
-mod taskbar_theme;
+mod theme;
 pub mod tray;

@@ -1,7 +1,5 @@
 //! Window placement maths, in physical pixels.
 
-use crate::config::Preset;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Rect {
     pub left: i32,
@@ -47,6 +45,22 @@ impl Rect {
         }
     }
 
+    pub fn contains(self, other: Self) -> bool {
+        self.left <= other.left
+            && self.top <= other.top
+            && self.right >= other.right
+            && self.bottom >= other.bottom
+    }
+
+    pub fn offset(self, x: i32, y: i32) -> Self {
+        Self {
+            left: self.left + x,
+            top: self.top + y,
+            right: self.right + x,
+            bottom: self.bottom + y,
+        }
+    }
+
     pub fn expand(self, insets: Insets) -> Self {
         Self {
             left: self.left - insets.left,
@@ -69,13 +83,27 @@ impl Rect {
 }
 
 impl Extent {
-    pub fn scale(self, preset: Preset) -> Self {
-        let percent = |length: i32, share: u8| (length * i32::from(share) + 50) / 100;
+    /// Takes up the same share of `to` as this does of `from`.
+    pub fn carry(self, from: Self, to: Self) -> Self {
+        let carry = |length: i32, from: i32, to: i32| {
+            let (length, from, to) = (i64::from(length), i64::from(from.max(1)), i64::from(to));
+            ((length * to + from / 2) / from).min(to) as i32
+        };
         Self {
-            width: percent(self.width, preset.width),
-            height: percent(self.height, preset.height),
+            width: carry(self.width, from.width, to.width),
+            height: carry(self.height, from.height, to.height),
         }
     }
+}
+
+/// The monitor after `current`, from left to right and then top to bottom.
+/// `None` when there is no other one.
+pub fn next_monitor(monitors: &[Rect], current: Rect) -> Option<usize> {
+    let mut order: Vec<usize> = (0..monitors.len()).collect();
+    order.sort_by_key(|index| (monitors[*index].left, monitors[*index].top));
+    let position = order.iter().position(|index| monitors[*index] == current)?;
+    let next = order[(position + 1) % order.len()];
+    (monitors[next] != current).then_some(next)
 }
 
 impl Insets {

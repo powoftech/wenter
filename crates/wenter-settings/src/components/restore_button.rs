@@ -6,6 +6,7 @@ use gpui_kit::component::{
 use gpui_kit::{prelude::*, *};
 use wenter_core::text::GeneralText;
 
+use super::press::Press;
 use crate::{store::Store, theme};
 
 const DIALOG_WIDTH: Pixels = px(448.);
@@ -20,7 +21,7 @@ impl RenderOnce for RestoreButton {
         Button::new("restore-defaults")
             .label(text.restore_button)
             .accessibility_label(text.restore)
-            .on_click(move |_, window, cx| ask(text, window, cx))
+            .on_press(move |_, window, cx| ask(text, window, cx))
     }
 }
 

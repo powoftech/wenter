@@ -1,10 +1,10 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
-default-members = ["crates/wenter"]
+default-members = ["crates/wenter", "crates/wenter-settings"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.3.0"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/powoftech/wenter"
@@ -14,7 +14,10 @@ publish = false
 wenter-agent = { path = "crates/wenter-agent" }
 wenter-core = { path = "crates/wenter-core" }
 wenter-process = { path = "crates/wenter-process" }
-wenter-settings = { path = "crates/wenter-settings" }
+wenter-resources = { path = "crates/wenter-resources" }
+wenter-windows = { path = "crates/wenter-windows" }
+async-channel = "2"
+image = { version = "0.25", default-features = false }
 serde = { version = "1", features = ["derive"] }
 toml = "1.2"
 thiserror = "2"
@@ -22,13 +25,24 @@ sys-locale = "0.3"
 raw-window-handle = "0.6"
 rust-i18n = "4"
 windows = "0.101"
-windows-sys = "0.101"
 windows-registry = "0.101"
 embed-resource = "3"
-gpui-kit = { version = "=1.1.0", default-features = false, features = ["gpui-pre", "component", "assets"] }
+# GPUI Fast redraws only what changed.
+gpui-kit = { version = "=1.2.0", default-features = false, features = ["gpui-fast", "component", "assets"] }
 
 [profile.release]
 lto = "fat"
 codegen-units = 1
 panic = "abort"
 strip = "symbols"
+
+# For trying changes locally: builds sooner, but the program is less optimized.
+# Published files always use `release`.
+[profile.fast]
+inherits = "release"
+lto = "thin"
+codegen-units = 16
+
+# Nobody steps through the libraries, and leaving this out builds them much sooner.
+[profile.dev.package."*"]
+debug = false

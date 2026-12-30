@@ -65,3 +65,16 @@ fn a_release_without_a_press_is_ignored() {
     assert!(!d.on_key(TargetUp, 0));
     assert_eq!([10, 200, 400].map(|t| tap(&mut d, t)), [false, false, true]);
 }
+
+#[test]
+fn a_click_while_the_key_is_held_is_no_tap() {
+    let mut d = detector();
+    assert!(!d.is_pressing());
+    for t in [0, 200, 400] {
+        d.on_key(TargetDown, t);
+        assert!(d.is_pressing());
+        d.on_key(OtherDown, t + 20);
+        assert!(!d.is_pressing(), "one click is enough");
+        assert!(!d.on_key(TargetUp, t + 50));
+    }
+}

@@ -2,7 +2,6 @@
 //! and centers windows.
 
 mod app;
-mod config_watch;
 mod event_window;
 mod input;
 mod shell;

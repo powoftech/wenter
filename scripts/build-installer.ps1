@@ -21,9 +21,12 @@ $version = ($metadata.packages | Where-Object name -eq 'wenter').version
 $files = (Resolve-Path 'target\release').Path
 $output = Join-Path (Resolve-Path 'target').Path 'installer'
 $licenses = "$files\THIRD-PARTY-LICENSES.txt"
-Invoke-Checked cargo @('about', 'generate', '--frozen', '--fail', '--manifest-path', 'crates\wenter\Cargo.toml',
+# Settings use every library that the agent uses, and more.
+Invoke-Checked cargo @('about', 'generate', '--frozen', '--fail', '--manifest-path', 'crates\wenter-settings\Cargo.toml',
     '--output-file', $licenses, 'installer\third-party-licenses.hbs')
-# The icons come with a library but have a license of their own.
+# Icons have licenses of their own. Lucide's come with a library.
+Add-Content $licenses "`n$('=' * 80)`nFluent UI System Icons`n" -Encoding UTF8
+Get-Content 'crates\wenter-settings\assets\icons\LICENSE' -Encoding UTF8 | Add-Content $licenses -Encoding UTF8
 $icons = Split-Path ($metadata.packages | Where-Object name -eq 'gpui-kit-assets').manifest_path
 Add-Content $licenses "`n$('=' * 80)`nLucide icons`n" -Encoding UTF8
 Get-Content "$icons\LICENSE-LUCIDE" -Encoding UTF8 | Add-Content $licenses -Encoding UTF8

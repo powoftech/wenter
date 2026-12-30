@@ -7,22 +7,29 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+async-channel.workspace = true
 gpui-kit.workspace = true
+image.workspace = true
 raw-window-handle.workspace = true
 rust-i18n.workspace = true
 wenter-core.workspace = true
 wenter-process.workspace = true
-windows-registry.workspace = true
+wenter-windows.workspace = true
 
-[dependencies.windows-sys]
+[dependencies.windows]
 workspace = true
 features = [
+    "Foundation",
+    "UI_ViewManagement",
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
     "Win32_UI_Accessibility",
     "Win32_UI_WindowsAndMessaging",
 ]
+
+[build-dependencies]
+wenter-resources.workspace = true
 
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }

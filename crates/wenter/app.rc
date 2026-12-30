@@ -1,29 +1,7 @@
-// GPUI embeds the manifest. build.rs passes the version in.
 1 ICON "../../assets/wenter.ico"
-// For the taskbar: on dark, then on light. Used by tray.rs in wenter-agent.
-2 ICON "../../assets/tray-white.ico"
-3 ICON "../../assets/tray-white-paused.ico"
-4 ICON "../../assets/tray-black.ico"
-5 ICON "../../assets/tray-black-paused.ico"
+// While paused. Used by tray.rs in wenter-agent, like icon 1.
+2 ICON "../../assets/wenter-paused.ico"
 
-1 VERSIONINFO
-FILEVERSION VERSION_NUMBERS
-PRODUCTVERSION VERSION_NUMBERS
-BEGIN
-  BLOCK "StringFileInfo"
-  BEGIN
-    BLOCK "040904b0"
-    BEGIN
-      VALUE "CompanyName", "Wenter"
-      VALUE "LegalCopyright", "Copyright 2026 The Wenter authors. Apache License 2.0"
-      VALUE "FileDescription", "Wenter"
-      VALUE "ProductName", "Wenter"
-      VALUE "FileVersion", VERSION_TEXT
-      VALUE "ProductVersion", VERSION_TEXT
-    END
-  END
-  BLOCK "VarFileInfo"
-  BEGIN
-    VALUE "Translation", 0x409, 1200
-  END
-END
+1 24 "app.manifest"
+
+#include "../wenter-resources/version.rc"

@@ -4,6 +4,7 @@ param([Parameter(Mandatory)][string]$Installer)
 $ErrorActionPreference = 'Stop'
 $Installer = (Resolve-Path $Installer).Path
 $program = "$env:ProgramFiles\wenter\wenter.exe"
+$settingsProgram = "$env:ProgramFiles\wenter\wenter-settings.exe"
 $shortcut = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'Wenter.lnk'
 $entry = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Wenter_is1'
 $settings = "$env:APPDATA\wenter"
@@ -19,7 +20,7 @@ function Assert-Soon([string]$Name, [scriptblock]$Condition) {
     $script:failed++
     "FAIL  $Name"
 }
-function Get-Running { @(Get-Process wenter -ErrorAction SilentlyContinue | Where-Object Path -eq $program) }
+function Get-Running { @(Get-Process wenter, wenter-settings -ErrorAction SilentlyContinue | Where-Object Path -in $program, $settingsProgram) }
 function Get-Task { Get-ScheduledTask wenter -ErrorAction SilentlyContinue }
 function Invoke-Setup([string]$File, [string]$Log) {
     $process = Start-Process $File "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$env:TEMP\wenter-$Log.log`"" -Wait -PassThru
@@ -30,7 +31,7 @@ function Invoke-Setup([string]$File, [string]$Log) {
 }
 
 Invoke-Setup $Installer 'install'
-Assert-Soon 'the program and its licenses are installed' { (Test-Path $program) -and (Test-Path "$env:ProgramFiles\wenter\THIRD-PARTY-LICENSES.txt") }
+Assert-Soon 'both programs and their licenses are installed' { (Test-Path $program) -and (Test-Path $settingsProgram) -and (Test-Path "$env:ProgramFiles\wenter\THIRD-PARTY-LICENSES.txt") }
 Assert-Soon 'the shortcut is in the Start menu' { Test-Path $shortcut }
 Assert-Soon 'Installed apps shows the right version' { (Get-ItemProperty $entry).DisplayVersion -eq (Get-Item $program).VersionInfo.ProductVersion }
 Assert-Soon 'the task runs it as administrator' { (Get-Task).Principal.RunLevel -eq 'Highest' -and (Get-Task).Actions[0].Execute -eq $program }
