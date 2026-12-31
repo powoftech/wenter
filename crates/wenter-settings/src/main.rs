@@ -54,6 +54,7 @@ fn main() {
 }
 
 fn window_options(cx: &App) -> WindowOptions {
+    let (display_id, window_bounds) = placement::restore(cx);
     WindowOptions {
         titlebar: Some(TitlebarOptions {
             title: Some(WINDOW_TITLE.into()),
@@ -62,7 +63,8 @@ fn window_options(cx: &App) -> WindowOptions {
             ..Default::default()
         }),
         window_background: theme::window_background(cx),
-        window_bounds: Some(placement::restore(cx)),
+        display_id,
+        window_bounds: Some(window_bounds),
         window_min_size: Some(placement::MIN_SIZE),
         ..Default::default()
     }

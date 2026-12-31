@@ -11,6 +11,10 @@ use windows::{Win32::Foundation::E_FAIL, core::Result};
 
 use super::mover;
 
+/// How many pixels off the center don't matter when nobody asked. GPUI takes
+/// borders for slightly wider than they are, the more so on a scaled screen.
+const UNNOTICED: i32 = 4;
+
 /// Which of the sizes a window gets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
@@ -35,7 +39,13 @@ pub fn center(
     });
     let preset = index.and_then(|index| size.presets.get(index)).copied();
     let wanted = preset.map(|preset| preset.extent(work.extent()));
-    let placed = put_in_center(target, before, work, wanted)?;
+    // Wenter's own settings open in the center already. Moving them by a pixel
+    // would only make them draw twice.
+    let placed = if step == Step::First && is_in_center(target, before, work, wanted) {
+        before.rect
+    } else {
+        put_in_center(target, before, work, wanted)?
+    };
     // One that keeps its size also keeps its step.
     let index = index.or_else(|| history.preset(target.id(), before));
     history.record(target.id(), before, placed, index);
@@ -86,6 +96,15 @@ pub fn move_to_next_monitor(target: Target, size: &Size, history: &mut History) 
 
 fn can_resize(target: Target, size: &Size) -> bool {
     size.resize && (target.is_resizable() || size.force_non_resizable)
+}
+
+/// Whether nobody would notice the difference.
+fn is_in_center(target: Target, before: Placement, work: Rect, wanted: Option<Extent>) -> bool {
+    !before.maximized
+        && target.visible_rect().is_some_and(|visible| {
+            let wanted = wanted.unwrap_or(visible.extent());
+            visible.is_near(work.center(wanted), UNNOTICED)
+        })
 }
 
 /// Without a wanted size, the window keeps its own. Returns the outer

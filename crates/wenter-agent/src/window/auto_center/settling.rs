@@ -1,7 +1,6 @@
 //! Waits until a window stands still, and says whether to center it.
 
 use wenter_core::{config::Occasion, geometry::Rect};
-use wenter_process::settings_window;
 use wenter_windows::Target;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, VIRTUAL_KEY, VK_LBUTTON, VK_RBUTTON,
@@ -102,8 +101,6 @@ fn qualifies(target: Target, dialogs: bool) -> bool {
         && !target.is_maximized()
         && !target.is_snapped()
         && (dialogs || !target.is_dialog())
-        // Wenter's own settings open where they were closed.
-        && settings_window::find() != Some(target.handle())
 }
 
 fn is_mouse_held() -> bool {

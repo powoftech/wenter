@@ -1,7 +1,8 @@
 use wenter_core::{
-    config::{Preset, Unit},
+    config::{Preset, Size, Unit},
     geometry::{Extent, Insets, Rect, next_monitor},
     history::{History, Placement},
+    window_place::WindowPlace,
 };
 
 const fn rect(left: i32, top: i32, right: i32, bottom: i32) -> Rect {
@@ -172,6 +173,36 @@ fn pixel_sizes_are_exact_but_never_larger_than_the_screen() {
     let hd = Preset::pixels(1280, 720);
     assert_eq!(hd.extent(work), extent(1280, 720));
     assert_eq!(Preset::pixels(3840, 720).extent(work), extent(1920, 720));
+}
+
+#[test]
+fn the_first_size_counts_unless_windows_keep_theirs() {
+    let work = rect(0, 0, 1920, 1040).extent();
+    let mut size = Size {
+        presets: vec![Preset::percent(50, 50), Preset::pixels(1280, 720)],
+        ..Size::default()
+    };
+    assert_eq!(
+        size.first_extent(work),
+        Some(Preset::percent(50, 50).extent(work))
+    );
+    size.presets.remove(0);
+    assert_eq!(
+        size.first_extent(work),
+        Some(Preset::pixels(1280, 720).extent(work))
+    );
+    size.resize = false;
+    assert_eq!(size.first_extent(work), None);
+}
+
+#[test]
+fn places_from_older_versions_still_load() {
+    let old = "x = 1\ny = 2\nwidth = 900\nheight = 700\nmaximized = true\n";
+    let mut place: WindowPlace = toml::from_str(old).unwrap();
+    assert_eq!((place.x, place.maximized, &place.screen), (1, true, &None));
+    place.screen = Some("main".to_owned());
+    let saved = toml::to_string(&place).unwrap();
+    assert_eq!(toml::from_str::<WindowPlace>(&saved).unwrap(), place);
 }
 
 #[test]
