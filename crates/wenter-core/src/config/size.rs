@@ -109,6 +109,14 @@ impl Preset {
     }
 }
 
+impl Size {
+    /// The first size in a work area. `None` when windows keep theirs.
+    pub fn first_extent(&self, work: Extent) -> Option<Extent> {
+        let first = self.presets.first().filter(|_| self.resize)?;
+        Some(first.extent(work))
+    }
+}
+
 /// Such as `75%`, `75 × 60%` or `1280 × 720`.
 impl fmt::Display for Preset {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

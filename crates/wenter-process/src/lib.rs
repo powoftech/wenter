@@ -8,3 +8,4 @@ mod program;
 pub mod settings_window;
 
 pub use lock::Lock;
+pub use program::Program;

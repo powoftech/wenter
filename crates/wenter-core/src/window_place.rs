@@ -15,6 +15,10 @@ pub struct WindowPlace {
     pub height: i32,
     /// The rest is where it returns to.
     pub maximized: bool,
+    /// The monitor it was on. The numbers above count from another point on
+    /// each one, so they can't always tell.
+    #[serde(default)]
+    pub screen: Option<String>,
 }
 
 /// `%LOCALAPPDATA%\wenter\window.toml`

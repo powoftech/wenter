@@ -38,6 +38,11 @@ impl Monitor {
             .find(|monitor| (monitor.full.left, monitor.full.top) == (0, 0))
     }
 
+    /// The one that Windows knows by this handle.
+    pub fn from_id(id: u64) -> Option<Self> {
+        Self::from_handle(HMONITOR(id as _))
+    }
+
     pub fn count() -> usize {
         // SAFETY: no pointers involved.
         unsafe { GetSystemMetrics(SM_CMONITORS) }

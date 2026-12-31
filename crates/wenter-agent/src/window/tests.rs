@@ -552,6 +552,48 @@ fn automatic_centering_never_skips_a_size() {
     assert_eq!(center(&size, Step::Next), percent(60), "it kept its step");
 }
 
+#[test]
+fn a_new_window_already_in_the_center_is_not_moved() {
+    let window = TestWindow::new(WS_OVERLAPPEDWINDOW);
+    let target = window.target();
+    let work = target.monitor().unwrap().work.extent();
+    let size = presets(&[75, 60]);
+    let exact = placement::center(target, &size, Step::First, &mut History::default())
+        .and_then(|_| target.outer_rect().ok_or_else(windows::core::Error::empty))
+        .unwrap();
+    let move_aside = |pixels| {
+        let Extent { width, height } = exact.extent();
+        // SAFETY: created on this thread.
+        unsafe {
+            MoveWindow(
+                window.0,
+                exact.left + pixels,
+                exact.top,
+                width,
+                height,
+                false,
+            )
+        }
+        .unwrap();
+        PLACES.take();
+    };
+    let mut history = History::default();
+    move_aside(1);
+    placement::center(target, &size, Step::First, &mut history).unwrap();
+    assert_eq!(PLACES.take(), [], "nobody would notice");
+    placement::center(target, &size, Step::Next, &mut history).unwrap();
+    let second = Preset::percent(60, 60).extent(work);
+    assert_eq!(
+        assert_centered(target),
+        second,
+        "it counts as the first size"
+    );
+
+    move_aside(10);
+    placement::center(target, &size, Step::First, &mut history).unwrap();
+    assert_eq!(target.outer_rect(), Some(exact));
+}
+
 /// The size labels of this thread.
 fn labels() -> Vec<Target> {
     let class = w!("wenter-size-label");

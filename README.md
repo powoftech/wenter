@@ -71,7 +71,8 @@ presets = [{ width = 60, height = 80 }]
 Version 0.1.0 can't read sizes in pixels. If you go back to it, remove them first. Accent colors set in
 versions up to 0.3.0 are ignored now.
 
-The settings window remembers its place in `%LOCALAPPDATA%\wenter\window.toml`.
+The settings window remembers its place in `%LOCALAPPDATA%\wenter\window.toml`. It opens there, or in the center
+of that monitor when **Center new windows** is on.
 
 ## Privacy
 
