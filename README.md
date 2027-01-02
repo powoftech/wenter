@@ -69,7 +69,7 @@ presets = [{ width = 60, height = 80 }]
 ```
 
 Version 0.1.0 can't read sizes in pixels. If you go back to it, remove them first. Accent colors set in
-versions up to 0.3.0 are ignored now.
+0.1.0 are ignored now.
 
 The settings window remembers its place in `%LOCALAPPDATA%\wenter\window.toml`. It opens there, or in the center
 of that monitor when **Center new windows** is on.
@@ -142,12 +142,12 @@ cargo test --workspace
 ## Release
 
 1. Raise `version` in `Cargo.toml`, build once so `Cargo.lock` follows, and commit.
-2. Push a tag such as `v0.4.0`. GitHub builds and checks the installer, then drafts a release.
+2. Push a tag such as `v0.3.0`. GitHub builds and checks the installer, then drafts a release.
 3. Publish the draft.
 4. Send the update to winget:
 
 ```powershell
-wingetcreate update Wenter.Wenter --version 0.4.0 --urls https://github.com/powoftech/wenter/releases/download/v0.4.0/wenter-0.4.0-x64-setup.exe --submit
+wingetcreate update Wenter.Wenter --version 0.3.0 --urls https://github.com/powoftech/wenter/releases/download/v0.3.0/wenter-0.3.0-x64-setup.exe --release-notes-url https://github.com/powoftech/wenter/releases/tag/v0.3.0 --release-date 2027-01-31 --submit
 ```
 
 `installer\winget` holds the manifest of the first release.
